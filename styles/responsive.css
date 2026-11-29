@@ -1,0 +1,135 @@
+/* Mobile-first: basis sudah nyaman di layar HP, enhancement di breakpoint lebih besar. */
+
+@media (min-width: 700px) {
+  .profile-columns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .exercise__top {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+  }
+
+  .exercise__meta {
+    justify-content: flex-end;
+    text-align: right;
+  }
+
+  .day-header__meta {
+    justify-content: flex-end;
+  }
+}
+
+@media (min-width: 900px) {
+  .table-shell {
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    background: var(--surface);
+  }
+
+  .week-table {
+    display: table;
+    border-collapse: collapse;
+  }
+
+  .week-table thead {
+    display: table-header-group;
+  }
+
+  .week-table tbody {
+    display: table-row-group;
+  }
+
+  .week-table tr {
+    display: table-row;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-bottom: 1px solid var(--line-soft);
+    border-radius: 0;
+    background: transparent;
+  }
+
+  .week-table tr:last-child {
+    border-bottom: 0;
+  }
+
+  .week-table tr.is-active {
+    background: var(--surface-2);
+    box-shadow: inset 3px 0 0 var(--cyan);
+  }
+
+  .week-table th,
+  .week-table td {
+    display: table-cell;
+    padding: 14px 16px;
+    border: 0;
+    text-align: left;
+    vertical-align: middle;
+  }
+
+  .week-table thead th {
+    color: var(--faint);
+    font: 700 var(--fs-2xs) / 1.4 var(--font-mono);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+
+  .week-table td::before {
+    display: none;
+  }
+
+  .week-table td {
+    display: table-cell;
+    justify-content: flex-start;
+  }
+
+  .week-table th[scope='row'] {
+    padding-bottom: 14px;
+  }
+
+  .cell-tag {
+    margin-top: 0;
+  }
+
+  .mini-progress {
+    margin-left: auto;
+  }
+
+  .session-progress {
+    max-width: 360px;
+  }
+
+  .session-progress .btn {
+    width: auto;
+  }
+
+  .tabs {
+    gap: var(--sp-3);
+    padding-bottom: var(--sp-4);
+    overflow: visible;
+  }
+
+  .day-panel__inner {
+    gap: var(--sp-5);
+  }
+}
+
+@media (min-width: 1100px) {
+  .profile-card {
+    padding: var(--sp-6);
+  }
+
+  .week-table th,
+  .week-table td {
+    padding: 16px 20px;
+  }
+
+  .tool-card {
+    padding: var(--sp-6);
+  }
+
+  .exercise {
+    padding-block: var(--sp-6);
+  }
+}

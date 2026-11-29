@@ -1,0 +1,33 @@
+name: validate
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Validate workout data
+        run: npm run validate
+
+      - name: Check JavaScript syntax
+        run: |
+          for f in $(find js scripts -name '*.js' -o -name '*.mjs' | sort); do
+            node --check "$f"
+          done
+
+      - name: Check required entry files
+        run: |
+          test -f index.html
+          test -f styles/tokens.css
+          test -f js/app.js
+          test -f docs/assets/hero.gif

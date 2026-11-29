@@ -1,0 +1,12 @@
+{
+  "name": "ritu-workout-dashboard",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Dashboard jadwal workout kalistenik personal, modular tanpa dependency runtime.",
+  "scripts": {
+    "start": "node server.mjs",
+    "validate": "node scripts/validate-data.mjs",
+    "test": "node scripts/validate-data.mjs"
+  }
+}

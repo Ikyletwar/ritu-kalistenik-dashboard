@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#0f172a" />
+    <meta
+      name="description"
+      content="Dashboard jadwal workout kalistenik personal: 5 hari latihan bodyweight, rest timer, stopwatch, dan progress tracker."
+    />
+    <title>RITU · Dashboard Workout Kalistenik</title>
+    <link rel="stylesheet" href="./styles/tokens.css" />
+    <link rel="stylesheet" href="./styles/base.css" />
+    <link rel="stylesheet" href="./styles/layout.css" />
+    <link rel="stylesheet" href="./styles/components.css" />
+    <link rel="stylesheet" href="./styles/responsive.css" />
+    <script type="module" src="./js/app.js"></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Lewati ke konten utama</a>
+
+    <header class="topbar">
+      <div class="wrap topbar__inner">
+        <a class="brand" href="#main" aria-label="R RITU calisthenic os — kembali ke atas">
+          <span class="brand__mark" aria-hidden="true">R</span>
+          <span class="brand__name">RITU <small>calisthenic os</small></span>
+        </a>
+        <div class="topbar__meta">
+          <span class="live-dot" aria-hidden="true"></span>
+          <span id="today-label" class="topbar__date">
+            <span data-today-date>—</span>
+            <span class="topbar__clock tabular" data-today-clock>--:--:--</span>
+            <span data-today-active>—</span>
+          </span>
+          <a class="btn btn--ghost btn--tiny" href="#kontrol">
+            <span class="btn__full">Buka Timer</span>
+            <span class="btn__compact">Timer</span>
+          </a>
+        </div>
+      </div>
+    </header>
+
+    <main id="main" class="wrap">
+      <section class="hero" aria-labelledby="hero-title">
+        <div class="hero__copy">
+          <p class="eyebrow">Personal training console · v1.0</p>
+          <h1 id="hero-title">Lima hari.<br /><span>Satu garis lurus.</span></h1>
+          <p class="hero__lede">
+            Dashboard kalistenik tanpa alat untuk membangun kembali otot, kekuatan, dan postur.
+            Sesi pendek, progresi jelas, semua progres tersimpan di perangkatmu.
+          </p>
+          <div class="hero__actions">
+            <a class="btn" href="#sesi">Mulai sesi</a>
+            <a class="btn btn--ghost" href="#panduan">Lihat panduan</a>
+          </div>
+          <div class="hero__footnotes" aria-label="Ringkasan program">
+            <span>15–20 menit / sesi</span>
+            <span>5 aktif · 2 recovery</span>
+            <span>Bodyweight only</span>
+          </div>
+        </div>
+        <div id="profile-root" class="hero__profile"></div>
+      </section>
+
+      <section id="jadwal" class="section" aria-labelledby="jadwal-title">
+        <header class="section-head">
+          <div>
+            <p class="eyebrow">Overview</p>
+            <h2 id="jadwal-title">Ringkasan mingguan</h2>
+          </div>
+          <p class="section-head__note">Klik baris hari untuk membuka detail sesi.</p>
+        </header>
+        <div class="table-shell" id="weekly-root"></div>
+      </section>
+
+      <section id="sesi" class="section" aria-labelledby="sesi-title">
+        <header class="section-head">
+          <div>
+            <p class="eyebrow">Daily protocol</p>
+            <h2 id="sesi-title">Sesi & checklist</h2>
+          </div>
+          <div id="session-progress" class="session-progress"></div>
+        </header>
+
+        <div id="day-tabs" class="tabs" role="tablist" aria-label="Pilih hari latihan"></div>
+        <div id="day-panel" class="day-panel" role="tabpanel" tabindex="0"></div>
+      </section>
+
+      <section id="kontrol" class="section" aria-labelledby="kontrol-title">
+        <header class="section-head">
+          <div>
+            <p class="eyebrow">Live tools</p>
+            <h2 id="kontrol-title">Timer & stopwatch</h2>
+          </div>
+          <p class="section-head__note">Dipakai langsung di lantai, tanpa aplikasi lain.</p>
+        </header>
+        <div class="tool-grid">
+          <div id="rest-timer-root"></div>
+          <div id="stopwatch-root"></div>
+        </div>
+      </section>
+
+      <section id="panduan" class="section" aria-labelledby="panduan-title">
+        <header class="section-head">
+          <div>
+            <p class="eyebrow">Field manual</p>
+            <h2 id="panduan-title">Panduan cepat</h2>
+          </div>
+          <p class="section-head__note">Pemanasan, pendinginan, progresi, dan catatan gaya hidup.</p>
+        </header>
+        <div id="guides-root" class="guide-grid"></div>
+      </section>
+
+      <footer class="footer">
+        <span>RITU · dashboard latihan personal</span>
+        <span>Progres tersimpan lokal di browser ini.</span>
+      </footer>
+    </main>
+
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+    <noscript>
+      <div class="noscript">JavaScript dibutuhkan untuk tab harian, checklist, dan timer.</div>
+    </noscript>
+  </body>
+</html>
