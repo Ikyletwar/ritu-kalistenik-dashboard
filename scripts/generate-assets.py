@@ -107,7 +107,7 @@ def hero_gif():
         text(
             draw,
             d((34, 218)),
-            "7 HARI  ·  15–20 MENIT  ·  58 SET  ·  TANPA ALAT",
+            "7 HARI  ·  15–20 MENIT  ·  55 SET  ·  TANPA ALAT",
             size=14 * s,
             fill=MUTED,
             mono=True,
@@ -115,7 +115,7 @@ def hero_gif():
         draw.rectangle(d((464, 216, 478, 238)), fill=blink)
 
         cards = [
-            ("58", "SET TERLACAK", CYAN),
+            ("55", "SET TERLACAK", CYAN),
             ("2", "HARI REST", EMERALD),
             ("0", "ALAT DIBUTUHKAN", AMBER),
         ]

@@ -1,6 +1,13 @@
 import { DAYS } from '../data/week.js';
 import { delegate, escapeHTML } from '../lib/dom.js';
 
+const STATUS_LABEL = {
+  full: 'Penuh',
+  partial: 'Adaptasi',
+  fatigue: 'Fatigue',
+  skip: 'Skip',
+};
+
 /** Tabel ringkasan 7 hari; barisnya juga shortcut ke tab harian. */
 export function createWeeklyTable(root, store) {
   root.innerHTML = `
@@ -37,6 +44,7 @@ export function createWeeklyTable(root, store) {
                   <div class="mini-progress__track"><span data-mini-bar="${day.id}"></span></div>
                   <span class="mini-progress__value tabular" data-mini-value="${day.id}">0%</span>
                 </div>
+                <span class="mini-status" data-mini-status="${day.id}" hidden></span>
               </td>
             </tr>`,
         ).join('')}
@@ -55,11 +63,16 @@ export function createWeeklyTable(root, store) {
       const volume = root.querySelector(`[data-volume="${day.id}"]`);
       const button = root.querySelector(`[data-day="${day.id}"]`);
       const badge = root.querySelector(`[data-day="${day.id}"] [data-today-badge]`);
+      const statusEl = root.querySelector(`[data-mini-status="${day.id}"]`);
+      const session = store.getSession(day.id);
 
       badge.hidden = day.id !== store.getTodayDayId();
       volume.textContent = day.type === 'rest' ? 'Recovery' : `${stats.total} set`;
       bar.style.width = `${stats.percent}%`;
       value.textContent = `${stats.percent}%`;
+      statusEl.hidden = !session.closed;
+      statusEl.textContent = session.closed ? STATUS_LABEL[session.status] ?? 'Ditutup' : '';
+      statusEl.dataset.status = session.status ?? '';
       row.classList.toggle('is-active', day.id === store.getActiveDay());
       button.setAttribute('aria-current', day.id === store.getActiveDay() ? 'true' : 'false');
     });

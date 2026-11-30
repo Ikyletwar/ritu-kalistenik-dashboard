@@ -16,8 +16,8 @@ jobs:
         with:
           node-version: "20"
 
-      - name: Validate workout data
-        run: npm run validate
+      - name: Validate data and state v2
+        run: npm test
 
       - name: Check JavaScript syntax
         run: |

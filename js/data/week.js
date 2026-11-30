@@ -13,14 +13,14 @@ export const DAYS = [
     type: 'workout',
     focus: 'Dada Bidang & Triceps',
     tag: 'Push Focus',
-    duration: 17,
+    duration: 15,
     exercises: [
       {
         id: 'senin-wide-push',
         name: 'Wide-Grip Push-Ups',
         target: 'Dada Luar & Bidang',
-        sets: 3,
-        reps: '8–12 repetisi',
+        sets: 2,
+        reps: '6–10 repetisi',
         rest: 60,
         posture:
           'Buka tangan lebih lebar dari bahu. Jaga tubuh membentuk satu garis lurus dari kepala hingga tumit, kencangkan perut agar pinggul tidak turun. Turunkan dada hingga hampir menyentuh lantai.',
@@ -29,8 +29,8 @@ export const DAYS = [
         id: 'senin-standard-push',
         name: 'Standard Push-Ups Tempo Lambat',
         target: 'Dada Tengah & Kekuatan',
-        sets: 3,
-        reps: '6–10 repetisi',
+        sets: 2,
+        reps: '6–8 repetisi',
         rest: 60,
         posture:
           'Tangan selebar bahu, siku ditekuk membentuk sudut sekitar 45 derajat ke belakang (jangan melebar 90 derajat). Turun selama 3 detik, dorong naik dengan cepat.',
@@ -39,21 +39,26 @@ export const DAYS = [
         id: 'senin-diamond-push',
         name: 'Diamond Push-Ups / Kneeling Diamond Push-Ups',
         target: 'Triceps & Dada Dalam',
-        sets: 3,
-        reps: '6–10 repetisi',
+        sets: 2,
+        reps: '5–8 repetisi',
         rest: 60,
         posture:
-          'Rapatkan ibu jari dan telunjuk di bawah dada membentuk segitiga. Jika terlalu berat, tumpukan lutut di atas lipatan handuk sambil menjaga pinggul tetap lurus.',
+          'Rapatkan ibu jari dan telunjuk di bawah dada membentuk segitiga. Default Minggu 1 pakai versi lutut di atas handuk; full diamond baru dipakai setelah 2 sesi rapi.',
       },
       {
         id: 'senin-floor-tricep',
-        name: 'Floor Tricep Extensions / Sphinx Push-Ups',
-        target: 'Isolasi Triceps',
+        name: 'Wall Tricep Press / Progresi Sphinx',
+        target: 'Isolasi Triceps · Progresi ke Sphinx',
         sets: 2,
         reps: '8–12 repetisi',
         rest: 45,
         posture:
-          'Mulai dari posisi forearm plank (siku di atas handuk), lalu tekan telapak tangan ke lantai untuk meluruskan kedua siku secara bersamaan hingga tubuh terangkat.',
+          'Berdiri menghadap dinding, tekuk siku 90 derajat, lalu tekan telapak ke dinding sambil mengencangkan triceps. Belum bisa Sphinx? Wajar. Pakai dinding dulu sampai 2 sesi terasa rapi.',
+        progressions: {
+          current: 'Wall Tricep Press 2×8–12',
+          next: 'Kneeling Tricep Extension 2×5, turun 3 detik',
+          advanced: 'Floor Extension 2×8, lalu Sphinx 1×3–5',
+        },
       },
     ],
   },
@@ -309,18 +314,23 @@ export const DAYS = [
   },
 ];
 
-/** Unit checklist dari satu hari: set gerakan atau tugas recovery. */
-export function getUnits(day) {
-  if (!day) return [];
-  if (day.type === 'rest') return day.recoveryTasks ?? [];
-  return day.exercises.flatMap((exercise) =>
-    Array.from({ length: exercise.sets }, (_, index) => ({
+/** Unit checklist dari daftar gerakan (dipakai template bawaan maupun edit). */
+export function getUnitsFromExercises(exercises = []) {
+  return exercises.flatMap((exercise) =>
+    Array.from({ length: Math.max(1, Math.floor(exercise.sets)) }, (_, index) => ({
       id: `${exercise.id}::set-${index + 1}`,
       label: `Set ${index + 1}`,
       exerciseId: exercise.id,
       index,
     })),
   );
+}
+
+/** Unit checklist dari satu hari: set gerakan atau tugas recovery. */
+export function getUnits(day) {
+  if (!day) return [];
+  if (day.type === 'rest') return day.recoveryTasks ?? [];
+  return getUnitsFromExercises(day.exercises);
 }
 
 export function getDay(dayId) {

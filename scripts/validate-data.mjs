@@ -59,6 +59,17 @@ const totalSets = DAYS.filter((day) => day.type === 'workout').reduce(
   0,
 );
 
+assert.equal(totalSets, 55, 'Total set harus 55 setelah penyesuaian Minggu 1');
+assert.match(
+  DAYS.find((day) => day.id === 'senin').exercises[3].name,
+  /Wall Tricep Press/i,
+  'Slot 04 Senin harus default wall press, bukan Sphinx',
+);
+assert.ok(
+  DAYS.find((day) => day.id === 'senin').exercises.every((exercise) => exercise.sets === 2),
+  'Senin Minggu 1 harus 8 set (4 gerakan × 2 set)',
+);
+
 console.log('✓ Data jadwal valid');
 console.log(`  7 hari · ${DAYS.filter((day) => day.type === 'workout').length} aktif · 2 rest`);
 console.log(`  ${totalSets} set terlacak · pemanasan 180d · pendinginan 120d`);

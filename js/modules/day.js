@@ -1,7 +1,17 @@
-import { DAYS, getDay, getUnits } from '../data/week.js';
+import { DAYS, getUnits } from '../data/week.js';
 import { delegate, escapeHTML, qs, qsa } from '../lib/dom.js';
+import { parseDateKey } from '../lib/format.js';
 
 const isHold = (reps) => /tahan|kontraksi|detik kerja/i.test(reps);
+const STATUS_LABEL = {
+  full: 'Target penuh',
+  partial: 'Adaptasi',
+  fatigue: 'Fatigue',
+  skip: 'Skip',
+};
+
+const formatShort = (key) =>
+  new Intl.DateTimeFormat('id-ID', { weekday: 'long', day: 'numeric', month: 'short' }).format(parseDateKey(key));
 
 /** Tab harian + daftar gerakan + checklist set. */
 export function createDayView(tabsRoot, panelRoot, store, onRest) {
@@ -89,7 +99,8 @@ export function createDayView(tabsRoot, panelRoot, store, onRest) {
   }
 
   function renderPanel() {
-    const day = getDay(dayId);
+    const date = store.resolveDate(dayId);
+    const day = store.getEffectiveDay(dayId, date);
     const units = getUnits(day);
     const stats = store.getDayStats(dayId);
     panelRoot.setAttribute('aria-labelledby', `tab-${day.id}`);
@@ -120,6 +131,10 @@ export function createDayView(tabsRoot, panelRoot, store, onRest) {
           </fieldset>
         </div>`;
     } else {
+      const session = store.getSession(dayId);
+      const reminder = store.getReminderFor(dayId);
+      const stateLabel = session.closed ? STATUS_LABEL[session.status] ?? 'Ditutup' : 'Sesi terbuka';
+
       panelRoot.innerHTML = `
         <div class="day-panel__inner" data-tone="${day.tone}">
           <header class="day-header">
@@ -131,6 +146,7 @@ export function createDayView(tabsRoot, panelRoot, store, onRest) {
               <span>${day.exercises.length} gerakan</span>
               <span>${stats.total} set</span>
               <span>±${day.duration} menit</span>
+              <span class="status-chip ${session.closed ? 'status-chip--cyan' : ''}">${escapeHTML(stateLabel)}</span>
             </div>
           </header>
 
@@ -139,6 +155,15 @@ export function createDayView(tabsRoot, panelRoot, store, onRest) {
             <p><strong>Pemanasan wajib</strong> sebelum set pertama.</p>
             <button type="button" class="link-button" data-open-guide="warmup">Buka panduan →</button>
           </div>
+
+          ${
+            reminder
+              ? `<div class="reminder-strip">
+                   <span class="reminder-strip__label">Catatan ${escapeHTML(formatShort(reminder.forDate))}</span>
+                   <p>${escapeHTML(reminder.text || reminder.suggestion)}</p>
+                 </div>`
+              : ''
+          }
 
           <div class="exercise-list">
             ${day.exercises
@@ -157,6 +182,23 @@ export function createDayView(tabsRoot, panelRoot, store, onRest) {
             <p><strong>Pendinginan</strong> setelah set terakhir.</p>
             <button type="button" class="link-button" data-open-guide="cooldown">Buka panduan →</button>
           </div>
+
+          <div class="session-cta">
+            <div>
+              <span class="eyebrow">Penutupan sesi</span>
+              <p><span data-cta-count>${stats.done} / ${stats.total} set</span> · ${
+                session.closed ? 'Catatan bisa diubah kapan saja.' : 'Boleh ditutup walau belum penuh.'
+              }</p>
+            </div>
+            <div class="session-cta__actions">
+              <button type="button" class="btn btn--ghost btn--tiny" data-edit-exercises>
+                Edit gerakan
+              </button>
+              <button type="button" class="btn" data-finish data-date="${escapeHTML(session.date)}">
+                ${session.closed ? 'Ubah catatan sesi' : 'Selesaikan sesi'}
+              </button>
+            </div>
+          </div>
         </div>`;
     }
 
@@ -164,6 +206,10 @@ export function createDayView(tabsRoot, panelRoot, store, onRest) {
   }
 
   function syncProgress() {
+    const stats = store.getDayStats(dayId);
+    const ctaCount = qs('[data-cta-count]', panelRoot);
+    if (ctaCount) ctaCount.textContent = `${stats.done} / ${stats.total} set`;
+
     qsa('input[data-unit]', panelRoot).forEach((input) => {
       input.checked = store.isDone(dayId, input.dataset.unit);
       input.closest('.set-chip')?.classList.toggle('is-done', input.checked);
@@ -225,9 +271,25 @@ export function createDayView(tabsRoot, panelRoot, store, onRest) {
     onRest(Number(button.dataset.rest));
   });
 
+  delegate(panelRoot, 'click', '[data-finish]', (_event, button) => {
+    document.dispatchEvent(
+      new CustomEvent('ritu:finish', { detail: { dateKey: button.dataset.date ?? store.resolveDate(dayId) } }),
+    );
+  });
+
+  delegate(panelRoot, 'click', '[data-edit-exercises]', () => {
+    document.dispatchEvent(
+      new CustomEvent('ritu:edit', { detail: { dayId, dateKey: store.resolveDate(dayId) } }),
+    );
+  });
+
   store.subscribe((event) => {
     if (event.type === 'day') setDay(event.dayId);
-    else if (event.dayId === dayId) syncProgress();
+    else if (event.type === 'import' || event.type === 'template') renderPanel();
+    else if (event.dayId === dayId) {
+      if (event.type === 'session' || event.reset) renderPanel();
+      else syncProgress();
+    }
   });
 
   setDay(dayId);

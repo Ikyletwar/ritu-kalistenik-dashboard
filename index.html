@@ -6,9 +6,9 @@
     <meta name="theme-color" content="#0f172a" />
     <meta
       name="description"
-      content="Dashboard jadwal workout kalistenik personal: 5 hari latihan bodyweight, rest timer, stopwatch, dan progress tracker."
+      content="Dashboard kalistenik adaptif: sesi boleh ditutup parsial, progresi mingguan otomatis, editor gerakan, dan cadangan lokal."
     />
-    <title>RITU · Dashboard Workout Kalistenik</title>
+    <title>RITU · Sesi Kalistenik Adaptif</title>
     <link rel="stylesheet" href="./styles/tokens.css" />
     <link rel="stylesheet" href="./styles/base.css" />
     <link rel="stylesheet" href="./styles/layout.css" />
@@ -43,7 +43,7 @@
     <main id="main" class="wrap">
       <section class="hero" aria-labelledby="hero-title">
         <div class="hero__copy">
-          <p class="eyebrow">Personal training console · v1.0</p>
+          <p class="eyebrow">Personal training console · v2.0</p>
           <h1 id="hero-title">Lima hari.<br /><span>Satu garis lurus.</span></h1>
           <p class="hero__lede">
             Dashboard kalistenik tanpa alat untuk membangun kembali otot, kekuatan, dan postur.
@@ -71,6 +71,17 @@
           <p class="section-head__note">Klik baris hari untuk membuka detail sesi.</p>
         </header>
         <div class="table-shell" id="weekly-root"></div>
+      </section>
+
+      <section id="progresi" class="section" aria-labelledby="progresi-title">
+        <header class="section-head">
+          <div>
+            <p class="eyebrow">Adaptive ladder</p>
+            <h2 id="progresi-title">Progresi 4 minggu</h2>
+          </div>
+          <p class="section-head__note">Satu variabel naik per minggu. Minggu ke-4 deload.</p>
+        </header>
+        <div id="progression-root"></div>
       </section>
 
       <section id="sesi" class="section" aria-labelledby="sesi-title">
@@ -111,12 +122,25 @@
         <div id="guides-root" class="guide-grid"></div>
       </section>
 
+      <section id="data" class="section" aria-labelledby="data-title">
+        <header class="section-head">
+          <div>
+            <p class="eyebrow">Local data</p>
+            <h2 id="data-title">Cadangan & pemulihan</h2>
+          </div>
+          <p class="section-head__note">Semua proses di browser. Tidak ada data yang dikirim ke server.</p>
+        </header>
+        <div id="data-tools-root"></div>
+      </section>
+
       <footer class="footer">
         <span>RITU · dashboard latihan personal</span>
         <span>Progres tersimpan lokal di browser ini.</span>
       </footer>
     </main>
 
+    <div id="finish-root"></div>
+    <div id="editor-root"></div>
     <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
     <noscript>

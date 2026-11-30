@@ -1,7 +1,7 @@
 <a id="top"></a>
 
 <p align="center">
-  <img src="docs/assets/hero.gif" alt="Animasi wordmark RITU dengan tipografi editorial, scanline cyan, dan statistik 7 hari, 58 set, tanpa alat" width="960">
+  <img src="docs/assets/hero.gif" alt="Animasi wordmark RITU dengan tipografi editorial, scanline cyan, dan statistik 7 hari, 55 set, tanpa alat" width="960">
 </p>
 
 <h1 align="center">RITU — Dashboard Kalistenik 7 Hari</h1>
@@ -19,14 +19,14 @@
 </p>
 
 <p align="center">
-  <em>Dashboard latihan bodyweight yang dibuat sebagai sistem, bukan sekadar daftar gerakan.<br>
-  Auto-detect hari, jam real-time, checklist persisten, timer bebas, dan panduan editorial dalam satu SPA ringan.</em>
+  <em>Dashboard latihan bodyweight yang dibuat sebagai sistem adaptif, bukan sekadar daftar gerakan.<br>
+  Sesi boleh ditutup parsial, gerakan bisa diedit, progresi 4 minggu berjalan otomatis, dan cadangan tetap lokal.</em>
 </p>
 
 ---
 
 **Nama repo:** `ritu-kalistenik-dashboard`  
-**Deskripsi GitHub:** Dashboard kalistenik 7 hari: checklist, timer istirahat bebas, stopwatch, auto-detect hari, dan panduan premium dalam satu SPA vanilla JS.  
+**Deskripsi GitHub:** Dashboard kalistenik adaptif: sesi parsial, editor gerakan, progresi 4 minggu, export/import lokal, timer, dan stopwatch dalam SPA vanilla JS.<br>
 **Homepage:** https://ikyletwar.github.io/ritu-kalistenik-dashboard/
 
 ---
@@ -69,6 +69,13 @@ Klik untuk melompat:
 | **Tanpa Superman / Reverse Snow Angel** | Sesuai constraint profile dan keamanan punggung. | ✅ |
 | **Mobile-first 44px** | Semua target sentuh memenuhi minimal 44px pada 320–430px. | ✅ |
 | **Reduced motion** | Animasi CSS mengikuti `prefers-reduced-motion`. | ✅ |
+| **Tutup sesi parsial** | Sesi boleh ditutup walau checklist belum penuh; status `Target penuh`, `Adaptasi`, `Fatigue`, atau `Skip`. | ✅ |
+| **Sesi kemarin** | Banner muncul jika sesi workout sebelumnya belum ditutup — tanpa memaksa make-up di hari ini. | ✅ |
+| **Catatan minggu depan** | Catatan di-key per tanggal hari yang sama minggu berikutnya. Senin 30 Nov → Senin 7 Des, bukan Selasa. | ✅ |
+| **Editor gerakan** | Ubah nama, set, reps, target, istirahat, postur; tambah/hapus/urut; scope `Hari ini saja` atau `Semua minggu`. | ✅ |
+| **Progresi adaptif** | Strip W1–W4: fondasi → reps → tempo → deload, lalu bulan baru. Satu variabel per minggu. | ✅ |
+| **Export/import lokal** | Blob JSON + pratinjau wajib, mode gabung/timpa, backup otomatis, validasi atomik. Tanpa upload. | ✅ |
+| **State v2** | Sesi berbasis `YYYY-MM-DD`; data v1 dimigrasikan dan ditandai `estimated: true`. | ✅ |
 
 </details>
 
@@ -115,7 +122,7 @@ Tidak ada `npm install`. Tidak ada bundler. Tidak ada Tailwind CDN. ES modules p
 | Perintah | Fungsi |
 |---|---|
 | `npm start` | Menjalankan `server.mjs` di `http://localhost:8080` |
-| `npm run validate` | Memvalidasi 7 hari, 5 aktif, 2 rest, dan jumlah set |
+| `npm test` | Memvalidasi 7 hari, 5 aktif, 2 rest, dan jumlah set |
 | `python3 scripts/generate-assets.py` | Regenerate 3 GIF demo (butuh Pillow) |
 
 ### Akses cepat dari UI
@@ -137,20 +144,28 @@ Tidak ada `npm install`. Tidak ada bundler. Tidak ada Tailwind CDN. ES modules p
 ```mermaid
 graph TD
     A[index.html] --> B[js/app.js]
-    B --> C[js/state/store.js]
+    B --> C[js/state/store.js v2]
     B --> D[js/modules/day.js]
     B --> E[js/modules/weekly.js]
     B --> F[js/modules/rest-timer.js]
     B --> G[js/modules/stopwatch.js]
     B --> H[js/modules/guides.js]
+    B --> P[js/modules/session-finish.js]
+    B --> Q[js/modules/exercise-editor.js]
+    B --> R[js/modules/progression.js]
+    B --> T[js/modules/data-tools.js]
     C --> I[js/data/week.js]
     C --> J[js/lib/storage.js]
-    I --> K[js/lib/format.js]
+    C --> K[js/lib/format.js]
     D --> L[styles/components.css]
     E --> L
     F --> L
     G --> L
     H --> L
+    P --> L
+    Q --> L
+    R --> L
+    T --> L
     L --> M[styles/tokens.css]
     L --> N[styles/layout.css]
     L --> O[styles/responsive.css]
@@ -159,7 +174,7 @@ graph TD
 **Prinsip yang dipakai:**
 
 1. `js/data/` berisi konten. UI hanya merender.
-2. `js/state/store.js` satu-satunya pemilik state + pub/sub.
+2. `js/state/store.js` satu-satunya pemilik state v2 + pub/sub; sesi di-key per tanggal.
 3. Modul UI tidak saling memanggil langsung; mereka berlangganan store.
 4. CSS memakai token; tidak ada warna hardcode berulang di komponen.
 5. Tidak ada framework, tidak ada build step, tidak ada dependency runtime.
@@ -169,12 +184,16 @@ graph TD
 | File | Peran |
 |---|---|
 | `js/app.js` | Bootstrap, clock loop, wiring modul, notifikasi pergantian tanggal. |
-| `js/state/store.js` | Progress checklist, hari aktif, `syncToday()`, `getDayStats()`. |
-| `js/lib/format.js` | `formatClock()`, `formatToday()`, `dayIdFromDate()`, `dateKey()`. |
+| `js/state/store.js` | State v2: sesi per tanggal, template, catatan, migrasi v1, `syncToday()`, pub/sub. |
+| `js/lib/format.js` | `dateKey()`, helper minggu/anchor, `nextWeekDateForDay()`, `weekInfoFromDate()`. |
 | `js/lib/storage.js` | `readJSON()` / `writeJSON()` dengan fallback memory. |
-| `js/data/week.js` | Jadwal 7 hari, unit, durasi, tips, helper `getUnits()`. |
-| `js/modules/day.js` | Tab harian, checklist, progress, auto-center tab aktif. |
-| `js/modules/weekly.js` | Tabel ringkasan + badge hari ini. |
+| `js/data/week.js` | Jadwal 7 hari, unit, durasi, tips, `getUnitsFromExercises()`. |
+| `js/modules/day.js` | Tab harian, checklist, CTA tutup/edit, reminder, auto-center tab aktif. |
+| `js/modules/weekly.js` | Tabel ringkasan + badge hari ini + status sesi. |
+| `js/modules/session-finish.js` | Bottom sheet 4 status, alasan, check-in, saran adaptif, focus trap. |
+| `js/modules/exercise-editor.js` | Drawer editor gerakan dengan scope hari ini / semua minggu. |
+| `js/modules/progression.js` | Strip 4 minggu + mode deload + tanggal bulan berikutnya. |
+| `js/modules/data-tools.js` | Export/import JSON, pratinjau, backup otomatis, validasi atomik. |
 | `js/modules/rest-timer.js` | Preset + input durasi bebas + beep. |
 | `js/modules/stopwatch.js` | Stopwatch, lap, target bebas, beep. |
 | `js/modules/guides.js` | Accordion pemanasan/pendinginan/progresi/tips. |
@@ -190,52 +209,55 @@ graph TD
 
 ```mermaid
 sequenceDiagram
-    participant C as Clock (app.js)
-    participant S as Store
+    participant C as Clock
+    participant S as Store v2
     participant D as Day UI
-    participant W as Weekly UI
+    participant F as Finish Sheet
 
     C->>C: tick tiap 1000 ms
     C->>S: syncToday()
     alt tanggal berubah
-        S->>S: activeDay = dayIdFromDate()
+        S->>S: viewDate + activeDay = hari ini
         S-->>D: emit("day", reason=date-change)
-        S-->>W: emit("day")
-        D->>D: render panel + badge HARI INI
-        D->>D: center tab aktif (scroll internal)
+        D->>D: render tab + badge HARI INI
     else tanggal sama
         S-->>C: false
     end
 
     participant U as User
-    U->>D: klik set checkbox
-    D->>S: toggleUnit(dayId, unitId)
-    S->>S: writeJSON(ritu.progress.v1)
-    S-->>D: emit("progress")
-    S-->>W: emit("progress")
-    D->>D: update progress bar
-    W->>W: update persentase mingguan
+    U->>D: centang set / buka editor
+    D->>S: toggleUnit / saveDayTemplate
+    S->>S: writeJSON(ritu.state.v2)
+    S-->>D: emit("unit" | "template")
+    U->>F: tutup sesi parsial
+    F->>S: finishSession(date, status, catatan)
+    S->>S: status + saran + note untuk minggu depan
+    S-->>D: emit("session")
 ```
 
 ```mermaid
 flowchart LR
-    A[Muat halaman] --> B{ACTIVE_KEY valid untuk hari ini?}
-    B -- Ya --> C[Pakai savedActive.dayId]
-    B -- Tidak --> D[dayIdFromDate]
+    A[Muat halaman] --> B{ritu.state.v2 valid?}
+    B -- Ya --> C[Normalisasi state]
+    B -- Tidak --> D[Migrasi v1 → sesi per tanggal]
     C --> E[Render tab + panel]
     D --> E
-    E --> F[Clock tick]
-    F --> G{Date key berubah?}
-    G -- Ya --> D
-    G -- Tidak --> F
+    E --> F{Clock tick dateKey berubah?}
+    F -- Ya --> G[viewDate = hari ini]
+    G --> E
+    F -- Tidak --> F
 ```
 
 Kunci `localStorage`:
 
 | Key | Isi |
 |---|---|
-| `ritu.progress.v1` | `{ [dayId]: { [unitId]: boolean } }` |
-| `ritu.active.v1` | `{ date: "YYYY-MM-DD", dayId: "senin" }` |
+| `ritu.state.v2` | `{ settings, sessions, templates, notes, progression, migration }` |
+| `ritu.progress.v1` | Legacy, dibaca sekali saat migrasi lalu dibiarkan untuk rollback. |
+| `ritu.active.v1` | Legacy anchor tanggal + dayId saat migrasi. |
+| `ritu.backup.auto` | Cadangan otomatis tepat sebelum impor dijalankan. |
+
+Sesi v2 di-key `YYYY-MM-DD`. Progres legacy ditandai `estimated: true` agar tidak dianggap RPE/check-in asli.
 
 Jika `localStorage` tidak tersedia, store otomatis memakai memory fallback — UI tetap berfungsi selama sesi.
 
@@ -421,7 +443,7 @@ Mengubah token tidak boleh merusak halaman lain: semua komponen memakai variabel
 ### Lokal
 
 ```bash
-npm run validate
+npm test
 for f in $(find js scripts -name '*.js' -o -name '*.mjs' | sort); do node --check "$f"; done
 ```
 
@@ -429,7 +451,7 @@ for f in $(find js scripts -name '*.js' -o -name '*.mjs' | sort); do node --chec
 
 Workflow `.github/workflows/validate.yml` menjalankan:
 
-1. `npm run validate`
+1. `npm test` (validasi data + uji state v2)
 2. `node --check` untuk seluruh JS/MJS
 3. Keberadaan `index.html`, `styles/tokens.css`, `js/app.js`, dan `docs/assets/hero.gif`
 
@@ -437,11 +459,13 @@ Workflow `.github/workflows/validate.yml` menjalankan:
 
 | Pemeriksaan | Hasil |
 |---|---|
-| `npm run validate` | ✅ 7 hari · 5 aktif · 2 rest · 58 set · pemanasan 180d · pendinginan 120d |
+| `npm test` | ✅ 7 hari · 5 aktif · 2 rest · 55 set · migrasi v1→v2 · finish · editor · export/import |
 | `node --check` | ✅ semua file |
 | Browser console | ✅ 0 error |
 | Lighthouse | ✅ 100 / 100 / 100 |
-| Overflow 320–1024px | ✅ tidak ada |
+| Overflow 320–1280px | ✅ 0 px pada 320/360/390/430/768/1280 |
+| Target sentuh | ✅ 0 elemen interaktif di bawah 44px |
+| Sheet & drawer | ✅ fokus masuk dialog, Escape/overlay menutup, lebar mengikuti viewport |
 
 </details>
 
@@ -502,8 +526,11 @@ Belum bisa pull-up. Program memakai progresi bodyweight yang bisa ditangani dulu
 **Kenapa tidak ada Superman / Reverse Snow Angel?**  
 Dikeluarkan sesuai constraint keamanan dan fokus pada gerak yang lebih mudah distandardisasi.
 
+**Kalau Senin tidak selesai, apakah harus dikejar Selasa?**<br>
+Tidak. Sesi ditutup apa adanya, Selasa tetap program Selasa, dan catatan dijadwalkan untuk Senin depan (7 Des 2026 pada siklus pertama).
+
 **Apakah datanya bisa diubah?**  
-Ya. Edit `js/data/week.js`, lalu jalankan `npm run validate`. UI otomatis mengikuti tanpa ubah komponen.
+Ya. Bisa lewat drawer **Edit gerakan**, atau edit `js/data/week.js` lalu jalankan `npm test`. UI otomatis mengikuti tanpa ubah komponen.
 
 **Apakah progress bisa sinkron antar perangkat?**  
 Belum. Ini sengaja lokal-only via `localStorage`. Backend bukan bagian dari scope.
@@ -529,8 +556,12 @@ Tidak. GitHub Pages langsung menyerveikan root repo.
 - [x] Editorial premium redesign
 - [x] Mobile-first audit 320–1024px
 - [x] GitHub Pages + CI + GIF demo
-- [ ] Export progress ke JSON
-- [ ] Import progress dari JSON
+- [x] Tutup sesi parsial + status + catatan minggu depan
+- [x] Editor gerakan dengan scope hari ini / semua minggu
+- [x] Progresi 4 minggu + deload otomatis
+- [x] Export progress ke JSON
+- [x] Import progress dari JSON + pratinjau + backup
+- [x] Test state v2 (migrasi, finish, editor, round-trip)
 - [ ] Mode latihan “hari ini saja” (focus mode)
 - [ ] Sound profile: beep / click / silent
 - [ ] PWA install prompt + offline cache
@@ -551,7 +582,7 @@ Tidak. GitHub Pages langsung menyerveikan root repo.
 4. Jalankan:
 
    ```bash
-   npm run validate
+   npm test
    for f in $(find js scripts -name '*.js' -o -name '*.mjs' | sort); do node --check "$f"; done
    ```
 
@@ -563,7 +594,7 @@ Tidak. GitHub Pages langsung menyerveikan root repo.
 - Ikuti token CSS yang sudah ada.
 - Jangan menambah dependency tanpa alasan eksplisit.
 - Jangan menganimasikan layout property.
-- Perubahan data jadwal wajib lolos `npm run validate`.
+- Perubahan data jadwal wajib lolos `npm test`.
 - Perubahan UI wajib menyertakan state hover, focus, disabled/empty/error bila relevan.
 
 </details>

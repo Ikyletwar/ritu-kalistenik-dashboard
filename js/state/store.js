@@ -1,92 +1,424 @@
-import { DAYS, getDay, getUnits } from '../data/week.js';
-import { dateKey, dayIdFromDate } from '../lib/format.js';
+import { DAYS, getDay, getUnits, getUnitsFromExercises } from '../data/week.js';
+import {
+  dateKey,
+  dateForDayInWeek,
+  dayIdFromDate,
+  legacyDateForDay,
+  nextWeekDateForDay,
+  parseDateKey,
+  weekInfoFromDate,
+} from '../lib/format.js';
 import { readJSON, writeJSON } from '../lib/storage.js';
 
-const PROGRESS_KEY = 'ritu.progress.v1';
-const ACTIVE_KEY = 'ritu.active.v1';
+const STATE_KEY = 'ritu.state.v2';
+const LEGACY_PROGRESS_KEY = 'ritu.progress.v1';
+const LEGACY_ACTIVE_KEY = 'ritu.active.v1';
+const STATE_VERSION = 2;
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-/**
- * State pusat: progress checklist per hari + hari yang sedang dibuka.
- * Semua perubahan memicu subscriber dengan event { type, ... }.
- */
-export function createStore() {
-  const savedProgress = readJSON(PROGRESS_KEY, {});
-  const progress = {};
+const isValidDateKey = (value) => DATE_RE.test(String(value ?? '')) && !Number.isNaN(parseDateKey(value).getTime());
+const isValidDay = (value) => DAYS.some((day) => day.id === value);
+
+function cleanExercises(list = [], fallbackId = 'custom') {
+  const seen = new Set();
+  return list.slice(0, 8).map((item, index) => {
+    let id = String(item?.id ?? `${fallbackId}-custom-${index + 1}`);
+    while (seen.has(id)) id = `${id}-${index + 1}`;
+    seen.add(id);
+    return {
+      id,
+      name: String(item?.name ?? 'Gerakan baru').slice(0, 80),
+      target: String(item?.target ?? 'Fokus khusus').slice(0, 80),
+      sets: Math.min(6, Math.max(1, Math.round(Number(item?.sets) || 2))),
+      reps: String(item?.reps ?? '8–10 repetisi').slice(0, 60),
+      rest: [40, 45, 60].includes(Number(item?.rest)) ? Number(item.rest) : 60,
+      posture: String(item?.posture ?? 'Jaga tubuh tetap lurus dan gerak terkendali.').slice(0, 400),
+      ...(item?.progressions ? { progressions: item.progressions } : {}),
+    };
+  });
+}
+
+function makeSession(date, { migrated = false, exercises } = {}) {
+  const dayId = dayIdFromDate(parseDateKey(date));
+  const day = getDay(dayId);
+  const units = {};
+  (day.type === 'rest' ? getUnits(day) : getUnitsFromExercises(exercises ?? day.exercises)).forEach((unit) => {
+    units[unit.id] = false;
+  });
+  return {
+    date,
+    dayId,
+    units,
+    status: 'planned',
+    closed: false,
+    note: '',
+    reasons: [],
+    effort: null,
+    energy: null,
+    suggestion: '',
+    ...(migrated ? { migrated: true, estimated: true } : {}),
+    rev: 1,
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+function normalizeState(raw) {
+  const today = dateKey();
+  const anchor = isValidDateKey(raw?.settings?.anchorDate) ? raw.settings.anchorDate : today;
+  const sessions = {};
+  Object.values(raw?.sessions ?? {}).forEach((session) => {
+    if (!isValidDateKey(session?.date) || !isValidDay(session?.dayId)) return;
+    const base = makeSession(session.date, { migrated: Boolean(session.migrated) });
+    const units = { ...base.units, ...(session.units ?? {}) };
+    sessions[session.date] = { ...base, ...session, units };
+  });
+  return {
+    version: STATE_VERSION,
+    app: 'ritu',
+    settings: {
+      anchorDate: anchor,
+      viewDate: isValidDateKey(raw?.settings?.viewDate) ? raw.settings.viewDate : today,
+      lastViewedDayId: isValidDay(raw?.settings?.lastViewedDayId)
+        ? raw.settings.lastViewedDayId
+        : dayIdFromDate(parseDateKey(today)),
+      restPreset: raw?.settings?.restPreset ?? 60,
+    },
+    sessions,
+    templates: {
+      global: Object.fromEntries(
+        Object.entries(raw?.templates?.global ?? {})
+          .filter(([dayId]) => isValidDay(dayId))
+          .map(([dayId, list]) => [dayId, cleanExercises(list, dayId)]),
+      ),
+      byDate: Object.fromEntries(
+        Object.entries(raw?.templates?.byDate ?? {})
+          .filter(([date]) => isValidDateKey(date))
+          .map(([date, list]) => [date, cleanExercises(list, date)]),
+      ),
+    },
+    notes: Array.isArray(raw?.notes) ? raw.notes.slice(-300) : [],
+    progression: { ...(raw?.progression ?? {}) },
+    migration: raw?.migration ?? null,
+  };
+}
+
+function migrateLegacy() {
+  const today = dateKey();
+  const legacyProgress = readJSON(LEGACY_PROGRESS_KEY, {}) ?? {};
+  const legacyActive = readJSON(LEGACY_ACTIVE_KEY, null);
+  const anchor = isValidDateKey(legacyActive?.date) ? legacyActive.date : today;
+  const sessions = {};
 
   DAYS.forEach((day) => {
-    progress[day.id] = {};
-    getUnits(day).forEach((unit) => {
-      progress[day.id][unit.id] = Boolean(savedProgress?.[day.id]?.[unit.id]);
+    const source = legacyProgress?.[day.id] ?? {};
+    const hasDone = Object.values(source).some(Boolean);
+    const isAnchorDay = day.id === dayIdFromDate(parseDateKey(anchor));
+    if (!hasDone && !isAnchorDay) return;
+
+    const date = legacyDateForDay(day.id, anchor);
+    const session = makeSession(date, { migrated: true });
+    Object.entries(source).forEach(([unitId, done]) => {
+      if (unitId in session.units) session.units[unitId] = Boolean(done);
     });
+    sessions[date] = session;
   });
 
-  let currentDateKey = dateKey();
-  const savedActive = readJSON(ACTIVE_KEY, null);
-  const activeIsToday = savedActive?.date === currentDateKey && DAYS.some((day) => day.id === savedActive.dayId);
-  let activeDay = activeIsToday ? savedActive.dayId : dayIdFromDate();
+  return normalizeState({
+    settings: {
+      anchorDate: anchor,
+      viewDate: today,
+      lastViewedDayId: isValidDay(legacyActive?.dayId) ? legacyActive.dayId : dayIdFromDate(),
+    },
+    sessions,
+    migration: {
+      done: true,
+      at: new Date().toISOString(),
+      from: { progressKey: LEGACY_PROGRESS_KEY, activeKey: LEGACY_ACTIVE_KEY },
+    },
+  });
+}
 
+function loadState() {
+  const saved = readJSON(STATE_KEY, null);
+  if (saved?.version === STATE_VERSION && saved?.app === 'ritu') return normalizeState(saved);
+  const migrated = migrateLegacy();
+  writeJSON(STATE_KEY, migrated);
+  return migrated;
+}
+
+function suggestionFor(session, stats) {
+  const nextDate = nextWeekDateForDay(session.dayId, session.date);
+  const nextLabel = new Intl.DateTimeFormat('id-ID', { weekday: 'long', day: 'numeric', month: 'short' }).format(
+    parseDateKey(nextDate),
+  );
+
+  if (session.status === 'skip') return 'Tidak ada penalti. Lanjutkan pola minggu ini tanpa mengejar set.';
+  if (session.status === 'fatigue' || Number(session.effort) >= 4 || Number(session.energy) <= 2) {
+    return `Fokus pulih. Senin berikutnya (${nextLabel}) pakai wall press 2×8 sebelum coba Sphinx lagi.`;
+  }
+  if (/sphinx|tricep/i.test((session.reasons ?? []).join(' '))) {
+    return `${nextLabel}: wall press 2×8 atau kneeling tricep ext 2×5, turun 3 detik. Sphinx masih dikunci.`;
+  }
+  if (session.status === 'full' && Number(session.effort) <= 2) {
+    return `${nextLabel}: tambah 1 repetisi di wide & standard. Variasi lain ditahan.`;
+  }
+  if (stats.percent < 100) return `${nextLabel}: ulangi target minggu ini dulu, jangan naik dulu.`;
+  return `${nextLabel}: lanjut progresi satu variabel saja.`;
+}
+
+/**
+ * State pusat v2: sesi berbasis tanggal, bukan hanya hari.
+ * API lama tetap didukung supaya modul existing tidak perlu rewrite besar.
+ */
+export function createStore() {
+  let state = loadState();
+  let activeDay = state.settings.lastViewedDayId;
   const listeners = new Set();
+
   const emit = (type, payload = {}) => {
     listeners.forEach((listener) => listener({ type, ...payload }));
   };
+  const persist = () => writeJSON(STATE_KEY, state);
+
+  function resolveDate(target = activeDay) {
+    if (isValidDateKey(target)) return target;
+    return dateForDayInWeek(isValidDay(target) ? target : activeDay, state.settings.viewDate);
+  }
+
+  function effectiveExercises(dayId, date) {
+    const day = getDay(dayId);
+    if (day.type === 'rest') return day.exercises ?? [];
+    return state.templates.byDate[date] ?? state.templates.global[dayId] ?? day.exercises;
+  }
+
+  function syncSessionUnits(session, exercises) {
+    const next = {};
+    getUnitsFromExercises(exercises).forEach((unit) => {
+      next[unit.id] = Boolean(session.units?.[unit.id]);
+    });
+    session.units = next;
+    markUpdated(session);
+  }
+
+  function ensureSession(target = activeDay) {
+    const date = resolveDate(target);
+    if (!state.sessions[date]) {
+      const dayId = dayIdFromDate(parseDateKey(date));
+      state.sessions[date] = makeSession(date, { exercises: effectiveExercises(dayId, date) });
+      persist();
+    }
+    return state.sessions[date];
+  }
+
+  function getDayStats(target = activeDay) {
+    const session = ensureSession(target);
+    const units = Object.keys(session.units);
+    const done = units.filter((unitId) => session.units[unitId]).length;
+    return {
+      done,
+      total: units.length,
+      percent: units.length ? Math.round((done / units.length) * 100) : 0,
+      status: session.status,
+      closed: session.closed,
+    };
+  }
+
+  function markUpdated(session) {
+    session.rev = (session.rev ?? 1) + 1;
+    session.updatedAt = new Date().toISOString();
+  }
 
   return {
     getActiveDay: () => activeDay,
-
     getTodayDayId: () => dayIdFromDate(),
+    getTodayDate: () => dateKey(),
+    getViewDate: () => state.settings.viewDate,
+    getAnchorDate: () => state.settings.anchorDate,
+    getWeekInfo: () => weekInfoFromDate(state.settings.viewDate, state.settings.anchorDate),
+    resolveDate,
+    ensureSession,
+    getSession: (target = activeDay) => ensureSession(target),
 
-    /** Dipanggil oleh clock global. True berarti tanggal/hari baru terdeteksi. */
-    syncToday() {
-      const nextDateKey = dateKey();
-      if (nextDateKey === currentDateKey) return false;
+    getEffectiveExercises: (dayId, baseDate = resolveDate(dayId)) => effectiveExercises(dayId, baseDate),
+    getEffectiveDay(dayId, baseDate = resolveDate(dayId)) {
+      const day = getDay(dayId);
+      if (day.type === 'rest') return day;
+      return { ...day, exercises: effectiveExercises(dayId, baseDate) };
+    },
+    getTemplateSource(dayId, baseDate = resolveDate(dayId)) {
+      if (state.templates.byDate[baseDate]) return 'today';
+      if (state.templates.global[dayId]) return 'all';
+      return 'default';
+    },
 
-      currentDateKey = nextDateKey;
-      activeDay = dayIdFromDate();
-      writeJSON(ACTIVE_KEY, { date: currentDateKey, dayId: activeDay });
-      emit('day', { dayId: activeDay, reason: 'date-change' });
-      return true;
+    saveDayTemplate(dayId, exercises, { scope = 'today', baseDate = resolveDate(dayId) } = {}) {
+      if (!isValidDay(dayId) || getDay(dayId).type === 'rest') return null;
+      const clean = cleanExercises(exercises, dayId);
+      if (scope === 'all') {
+        state.templates.global[dayId] = clean;
+        Object.values(state.sessions)
+          .filter((session) => session.dayId === dayId)
+          .forEach((session) => syncSessionUnits(session, clean));
+      } else {
+        state.templates.byDate[baseDate] = clean;
+        syncSessionUnits(ensureSession(baseDate), clean);
+      }
+      persist();
+      emit('template', { dayId, dateKey: baseDate, scope });
+      return clean;
+    },
+
+    resetDayTemplate(dayId, { scope = 'today', baseDate = resolveDate(dayId) } = {}) {
+      if (scope === 'all') delete state.templates.global[dayId];
+      else delete state.templates.byDate[baseDate];
+      const clean = effectiveExercises(dayId, baseDate);
+      if (scope === 'all') {
+        Object.values(state.sessions)
+          .filter((session) => session.dayId === dayId)
+          .forEach((session) => syncSessionUnits(session, clean));
+      } else {
+        syncSessionUnits(ensureSession(baseDate), clean);
+      }
+      persist();
+      emit('template', { dayId, dateKey: baseDate, scope, reset: true });
+      return clean;
     },
 
     setActiveDay(dayId) {
-      if (!DAYS.some((day) => day.id === dayId) || dayId === activeDay) return;
+      if (!isValidDay(dayId) || dayId === activeDay) return;
       activeDay = dayId;
-      writeJSON(ACTIVE_KEY, { date: dateKey(), dayId });
-      emit('day', { dayId });
+      state.settings.lastViewedDayId = dayId;
+      persist();
+      emit('day', { dayId, dateKey: resolveDate(dayId) });
     },
 
-    getProgress(dayId = activeDay) {
-      return progress[dayId] ?? {};
+    syncToday() {
+      const today = dateKey();
+      if (today === state.settings.viewDate) return false;
+      state.settings.viewDate = today;
+      activeDay = dayIdFromDate();
+      state.settings.lastViewedDayId = activeDay;
+      ensureSession(today);
+      persist();
+      emit('day', { dayId: activeDay, dateKey: today, reason: 'date-change' });
+      return true;
     },
 
-    isDone(dayId, unitId) {
-      return Boolean(progress[dayId]?.[unitId]);
+    getDayStats,
+    isDone(dayIdOrDate, unitId) {
+      return Boolean(ensureSession(dayIdOrDate).units[unitId]);
     },
 
-    toggleUnit(dayId, unitId) {
-      if (!(unitId in (progress[dayId] ?? {}))) return;
-      progress[dayId][unitId] = !progress[dayId][unitId];
-      writeJSON(PROGRESS_KEY, progress);
-      emit('progress', { dayId, unitId });
+    toggleUnit(dayIdOrDate, unitId) {
+      const session = ensureSession(dayIdOrDate);
+      if (!(unitId in session.units)) return;
+      session.units[unitId] = !session.units[unitId];
+      markUpdated(session);
+      persist();
+      emit('unit', { dayId: session.dayId, dateKey: session.date, unitId });
     },
 
-    resetDay(dayId) {
-      Object.keys(progress[dayId] ?? {}).forEach((unitId) => {
-        progress[dayId][unitId] = false;
+    resetDay(dayIdOrDate) {
+      const session = ensureSession(dayIdOrDate);
+      Object.keys(session.units).forEach((unitId) => {
+        session.units[unitId] = false;
       });
-      writeJSON(PROGRESS_KEY, progress);
-      emit('progress', { dayId, reset: true });
+      session.status = 'planned';
+      session.closed = false;
+      markUpdated(session);
+      persist();
+      emit('unit', { dayId: session.dayId, dateKey: session.date, reset: true });
     },
 
-    getDayStats(dayId) {
-      const units = getUnits(getDay(dayId));
-      const done = units.filter((unit) => this.isDone(dayId, unit.id)).length;
-      return {
-        done,
-        total: units.length,
-        percent: units.length ? Math.round((done / units.length) * 100) : 0,
-      };
+    finishSession(target, payload = {}) {
+      const session = ensureSession(target);
+      const stats = getDayStats(session.date);
+      const effort = payload.effort == null ? null : Math.min(5, Math.max(1, Number(payload.effort)));
+      const energy = payload.energy == null ? null : Math.min(5, Math.max(1, Number(payload.energy)));
+      let status = payload.status ?? (stats.percent === 100 ? 'full' : 'partial');
+      if (effort >= 4 || energy <= 2 || status === 'fatigue') status = 'fatigue';
+
+      session.status = status;
+      session.closed = true;
+      session.note = String(payload.note ?? '').slice(0, 240);
+      session.reasons = Array.isArray(payload.reasons) ? payload.reasons.slice(0, 2) : [];
+      session.effort = effort;
+      session.energy = energy;
+      session.suggestion = suggestionFor(session, stats);
+      markUpdated(session);
+
+      if (session.note || session.suggestion) {
+        state.notes = state.notes.filter((note) => note.sourceDate !== session.date);
+        state.notes.push({
+          id: `note-${session.date}`,
+          sourceDate: session.date,
+          dayId: session.dayId,
+          forDate: nextWeekDateForDay(session.dayId, session.date),
+          text: session.note || session.suggestion,
+          suggestion: session.suggestion,
+          resolved: false,
+        });
+      }
+
+      persist();
+      emit('session', { dayId: session.dayId, dateKey: session.date, status });
+      return session;
     },
 
+    reopenSession(target) {
+      const session = ensureSession(target);
+      session.closed = false;
+      session.status = 'planned';
+      markUpdated(session);
+      persist();
+      emit('session', { dayId: session.dayId, dateKey: session.date, status: 'planned' });
+      return session;
+    },
+
+    getReminderFor(dayId) {
+      const forDate = nextWeekDateForDay(dayId, state.settings.viewDate);
+      return state.notes.find((note) => note.forDate === forDate && !note.resolved) ?? null;
+    },
+
+    getPendingPreviousSession() {
+      const today = state.settings.viewDate;
+      const previous = new Date(parseDateKey(today));
+      previous.setDate(previous.getDate() - 1);
+      const previousKey = dateKey(previous);
+      const session = state.sessions[previousKey];
+      if (!session || session.closed || getDay(session.dayId).type !== 'workout') return null;
+      return session;
+    },
+
+    serialize() {
+      return JSON.stringify({ ...state, exportedAt: new Date().toISOString() }, null, 2);
+    },
+
+    hydrate(json, { mode = 'replace' } = {}) {
+      const raw = typeof json === 'string' ? JSON.parse(json) : json;
+      if (raw?.app !== 'ritu' || Number(raw?.version) !== STATE_VERSION) {
+        throw new Error('File ini bukan cadangan RITU yang didukung.');
+      }
+      const incoming = normalizeState(raw);
+      if (mode === 'replace') {
+        state = incoming;
+      } else {
+        Object.entries(incoming.sessions).forEach(([date, session]) => {
+          const local = state.sessions[date];
+          if (!local || (session.rev ?? 1) > (local.rev ?? 1)) state.sessions[date] = session;
+        });
+        const seen = new Set(state.notes.map((note) => note.id));
+        incoming.notes.forEach((note) => {
+          if (!seen.has(note.id)) state.notes.push(note);
+        });
+      }
+      activeDay = state.settings.lastViewedDayId;
+      persist();
+      emit('import', { mode });
+      return { ok: true, sessions: Object.keys(state.sessions).length };
+    },
+
+    getMigrationReport: () => state.migration,
     subscribe(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
