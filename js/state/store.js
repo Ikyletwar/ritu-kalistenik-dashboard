@@ -8,6 +8,7 @@ import {
   parseDateKey,
   weekInfoFromDate,
 } from '../lib/format.js';
+import { actualSuggestion, summarizeActual } from '../lib/reps.js';
 import { readJSON, writeJSON } from '../lib/storage.js';
 
 const STATE_KEY = 'ritu.state.v2';
@@ -18,6 +19,12 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 const isValidDateKey = (value) => DATE_RE.test(String(value ?? '')) && !Number.isNaN(parseDateKey(value).getTime());
 const isValidDay = (value) => DAYS.some((day) => day.id === value);
+const parseCheckin = (value) => {
+  if (value == null || value === '') return null;
+  const number = Number(value);
+  if (!Number.isFinite(number)) return null;
+  return Math.min(5, Math.max(1, Math.round(number)));
+};
 
 function cleanExercises(list = [], fallbackId = 'custom') {
   const seen = new Set();
@@ -49,6 +56,7 @@ function makeSession(date, { migrated = false, exercises } = {}) {
     date,
     dayId,
     units,
+    actual: {},
     status: 'planned',
     closed: false,
     note: '',
@@ -70,7 +78,12 @@ function normalizeState(raw) {
     if (!isValidDateKey(session?.date) || !isValidDay(session?.dayId)) return;
     const base = makeSession(session.date, { migrated: Boolean(session.migrated) });
     const units = { ...base.units, ...(session.units ?? {}) };
-    sessions[session.date] = { ...base, ...session, units };
+    const actual = Object.fromEntries(
+      Object.entries(session.actual ?? {})
+        .filter(([unitId, value]) => unitId in units && Number.isFinite(Number(value)) && Number(value) > 0 && Number(value) <= 100)
+        .map(([unitId, value]) => [unitId, Math.round(Number(value))]),
+    );
+    sessions[session.date] = { ...base, ...session, units, actual };
   });
   return {
     version: STATE_VERSION,
@@ -146,19 +159,23 @@ function loadState() {
   return migrated;
 }
 
-function suggestionFor(session, stats) {
+function suggestionFor(session, stats, summary) {
   const nextDate = nextWeekDateForDay(session.dayId, session.date);
   const nextLabel = new Intl.DateTimeFormat('id-ID', { weekday: 'long', day: 'numeric', month: 'short' }).format(
     parseDateKey(nextDate),
   );
 
   if (session.status === 'skip') return 'Tidak ada penalti. Lanjutkan pola minggu ini tanpa mengejar set.';
-  if (session.status === 'fatigue' || Number(session.effort) >= 4 || Number(session.energy) <= 2) {
+  const highEffort = session.effort != null && Number(session.effort) >= 4;
+  const lowEnergy = session.energy != null && Number(session.energy) <= 2;
+  if (session.status === 'fatigue' || highEffort || lowEnergy) {
     return `Fokus pulih. Senin berikutnya (${nextLabel}) pakai wall press 2×8 sebelum coba Sphinx lagi.`;
   }
   if (/sphinx|tricep/i.test((session.reasons ?? []).join(' '))) {
     return `${nextLabel}: wall press 2×8 atau kneeling tricep ext 2×5, turun 3 detik. Sphinx masih dikunci.`;
   }
+  const repAdvice = actualSuggestion(summary, nextLabel);
+  if (repAdvice) return repAdvice;
   if (session.status === 'full' && Number(session.effort) <= 2) {
     return `${nextLabel}: tambah 1 repetisi di wide & standard. Variasi lain ditahan.`;
   }
@@ -193,11 +210,21 @@ export function createStore() {
 
   function syncSessionUnits(session, exercises) {
     const next = {};
+    const nextActual = {};
     getUnitsFromExercises(exercises).forEach((unit) => {
       next[unit.id] = Boolean(session.units?.[unit.id]);
+      if (Number.isFinite(Number(session.actual?.[unit.id]))) nextActual[unit.id] = Number(session.actual[unit.id]);
     });
     session.units = next;
+    session.actual = nextActual;
     markUpdated(session);
+  }
+
+  function summaryFor(session) {
+    const day = getDay(session.dayId);
+    if (day.type === 'rest') return summarizeActual([], {});
+    const units = getUnits({ ...day, exercises: effectiveExercises(session.dayId, session.date) });
+    return summarizeActual(units, session.actual);
   }
 
   function ensureSession(target = activeDay) {
@@ -214,12 +241,19 @@ export function createStore() {
     const session = ensureSession(target);
     const units = Object.keys(session.units);
     const done = units.filter((unitId) => session.units[unitId]).length;
+    const summary = summaryFor(session);
     return {
       done,
       total: units.length,
       percent: units.length ? Math.round((done / units.length) * 100) : 0,
       status: session.status,
       closed: session.closed,
+      logged: summary.logged,
+      hits: summary.hits,
+      below: summary.below,
+      best: summary.best,
+      average: summary.average,
+      repTotal: summary.total,
     };
   }
 
@@ -245,6 +279,15 @@ export function createStore() {
       if (day.type === 'rest') return day;
       return { ...day, exercises: effectiveExercises(dayId, baseDate) };
     },
+    getUnitMeta(dayIdOrDate = activeDay) {
+      const date = resolveDate(dayIdOrDate);
+      const session = ensureSession(date);
+      const day = getDay(session.dayId);
+      return day.type === 'rest'
+        ? getUnits(day)
+        : getUnits({ ...day, exercises: effectiveExercises(session.dayId, date) });
+    },
+
     getTemplateSource(dayId, baseDate = resolveDate(dayId)) {
       if (state.templates.byDate[baseDate]) return 'today';
       if (state.templates.global[dayId]) return 'all';
@@ -313,9 +356,26 @@ export function createStore() {
       const session = ensureSession(dayIdOrDate);
       if (!(unitId in session.units)) return;
       session.units[unitId] = !session.units[unitId];
+      if (!session.units[unitId]) delete session.actual[unitId];
       markUpdated(session);
       persist();
       emit('unit', { dayId: session.dayId, dateKey: session.date, unitId });
+    },
+
+    setActualRep(dayIdOrDate, unitId, value) {
+      const session = ensureSession(dayIdOrDate);
+      if (!(unitId in session.units)) return;
+      const reps = Math.round(Number(value));
+      if (!Number.isFinite(reps) || reps < 1 || reps > 100) {
+        delete session.actual[unitId];
+      } else {
+        session.actual[unitId] = reps;
+        session.units[unitId] = true;
+      }
+      markUpdated(session);
+      persist();
+      emit('actual', { dayId: session.dayId, dateKey: session.date, unitId, reps });
+      return reps;
     },
 
     resetDay(dayIdOrDate) {
@@ -323,6 +383,7 @@ export function createStore() {
       Object.keys(session.units).forEach((unitId) => {
         session.units[unitId] = false;
       });
+      session.actual = {};
       session.status = 'planned';
       session.closed = false;
       markUpdated(session);
@@ -333,10 +394,12 @@ export function createStore() {
     finishSession(target, payload = {}) {
       const session = ensureSession(target);
       const stats = getDayStats(session.date);
-      const effort = payload.effort == null ? null : Math.min(5, Math.max(1, Number(payload.effort)));
-      const energy = payload.energy == null ? null : Math.min(5, Math.max(1, Number(payload.energy)));
+      const effort = parseCheckin(payload.effort);
+      const energy = parseCheckin(payload.energy);
       let status = payload.status ?? (stats.percent === 100 ? 'full' : 'partial');
-      if (effort >= 4 || energy <= 2 || status === 'fatigue') status = 'fatigue';
+      const highEffort = effort != null && effort >= 4;
+      const lowEnergy = energy != null && energy <= 2;
+      if (highEffort || lowEnergy || status === 'fatigue') status = 'fatigue';
 
       session.status = status;
       session.closed = true;
@@ -344,7 +407,12 @@ export function createStore() {
       session.reasons = Array.isArray(payload.reasons) ? payload.reasons.slice(0, 2) : [];
       session.effort = effort;
       session.energy = energy;
-      session.suggestion = suggestionFor(session, stats);
+      session.actual = Object.fromEntries(
+        Object.entries(payload.actual ?? session.actual ?? {})
+          .filter(([unitId, value]) => unitId in session.units && Number.isFinite(Number(value)) && Number(value) > 0 && Number(value) <= 100)
+          .map(([unitId, value]) => [unitId, Math.round(Number(value))]),
+      );
+      session.suggestion = suggestionFor(session, stats, summaryFor(session));
       markUpdated(session);
 
       if (session.note || session.suggestion) {

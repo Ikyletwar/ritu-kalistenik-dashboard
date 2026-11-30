@@ -1,3 +1,5 @@
+import { parseRepRange } from '../lib/reps.js';
+
 /**
  * Sumber kebenaran jadwal mingguan.
  * Setiap exercise wajib punya id unik, sets, rest (detik), dan posture.
@@ -316,14 +318,19 @@ export const DAYS = [
 
 /** Unit checklist dari daftar gerakan (dipakai template bawaan maupun edit). */
 export function getUnitsFromExercises(exercises = []) {
-  return exercises.flatMap((exercise) =>
-    Array.from({ length: Math.max(1, Math.floor(exercise.sets)) }, (_, index) => ({
+  return exercises.flatMap((exercise) => {
+    const range = parseRepRange(exercise.reps);
+    return Array.from({ length: Math.max(1, Math.floor(exercise.sets)) }, (_, index) => ({
       id: `${exercise.id}::set-${index + 1}`,
       label: `Set ${index + 1}`,
       exerciseId: exercise.id,
+      exerciseName: exercise.name,
       index,
-    })),
-  );
+      reps: exercise.reps,
+      min: range?.min ?? null,
+      max: range?.max ?? null,
+    }));
+  });
 }
 
 /** Unit checklist dari satu hari: set gerakan atau tugas recovery. */

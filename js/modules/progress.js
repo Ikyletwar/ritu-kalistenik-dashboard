@@ -19,6 +19,7 @@ export function createProgress(root, store) {
     <div class="session-progress__track" role="progressbar" aria-label="Progres sesi" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" data-track>
       <span data-bar></span>
     </div>
+    <p class="session-progress__actual" data-actual>Belum ada rep aktual</p>
     <div class="session-progress__actions">
       <button type="button" class="btn btn--ghost btn--tiny" data-finish-current>Tutup sesi</button>
       <button type="button" class="btn btn--ghost btn--tiny" data-reset>Reset progres</button>
@@ -31,6 +32,7 @@ export function createProgress(root, store) {
   const percent = qs('[data-percent]', root);
   const track = qs('[data-track]', root);
   const bar = qs('[data-bar]', root);
+  const actualText = qs('[data-actual]', root);
   const reset = qs('[data-reset]', root);
   const finish = qs('[data-finish-current]', root);
   const pendingSlot = qs('[data-pending-slot]', root);
@@ -71,6 +73,9 @@ export function createProgress(root, store) {
     percent.textContent = `${stats.percent}%`;
     bar.style.width = `${stats.percent}%`;
     track.setAttribute('aria-valuenow', String(stats.percent));
+    actualText.textContent = stats.logged
+      ? `${stats.logged} set tercatat · ${stats.below} di bawah minimum · terbaik ${stats.best} rep`
+      : 'Belum ada rep aktual';
     finish.textContent = session.closed ? 'Ubah catatan sesi' : 'Tutup sesi';
     if (!resetArmed) reset.textContent = `Reset progres ${day.label}`;
     syncPending();

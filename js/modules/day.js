@@ -1,6 +1,7 @@
 import { DAYS, getUnits } from '../data/week.js';
 import { delegate, escapeHTML, qs, qsa } from '../lib/dom.js';
 import { parseDateKey } from '../lib/format.js';
+import { quickRepValues, summarizeActual } from '../lib/reps.js';
 
 const isHold = (reps) => /tahan|kontraksi|detik kerja/i.test(reps);
 const STATUS_LABEL = {
@@ -50,20 +51,45 @@ export function createDayView(tabsRoot, panelRoot, store, onRest) {
     });
   }
 
-  function setchecklist(units) {
+  function setchecklist(units, actual = {}) {
     return units
-      .map(
-        (unit) => `
-          <label class="set-chip">
-            <input type="checkbox" data-unit="${escapeHTML(unit.id)}" />
-            <span class="set-chip__box" aria-hidden="true"></span>
-            <span>${escapeHTML(unit.label)}</span>
-          </label>`,
-      )
+      .map((unit) => {
+        const values = unit.min != null ? quickRepValues(unit.reps ?? `${unit.min}–${unit.max}`) : [];
+        const recorded = actual[unit.id];
+        return `
+          <div class="set-item" data-set-item="${escapeHTML(unit.id)}">
+            <label class="set-chip">
+              <input type="checkbox" data-unit="${escapeHTML(unit.id)}" />
+              <span class="set-chip__box" aria-hidden="true"></span>
+              <span>${escapeHTML(unit.label)}</span>
+              <span class="set-chip__actual" data-actual-badge ${recorded ? '' : 'hidden'}>
+                ${recorded ? `${escapeHTML(String(recorded))} rep` : ''}
+              </span>
+            </label>
+            ${
+              values.length
+                ? `<div class="set-reps" data-reps-row hidden>
+                    <span class="set-reps__label">Rep aktual · target ${escapeHTML(String(unit.min))}–${escapeHTML(String(unit.max))}</span>
+                    <div class="set-reps__quick">
+                      ${values
+                        .map(
+                          (value) => `<button type="button" class="rep-button" data-rep="${value}" aria-pressed="false">${value}</button>`,
+                        )
+                        .join('')}
+                    </div>
+                    <label class="set-reps__custom">
+                      <span class="sr-only">Rep aktual khusus untuk ${escapeHTML(unit.label)}</span>
+                      <input type="number" data-rep-custom min="1" max="100" inputmode="numeric" placeholder="lain" />
+                    </label>
+                  </div>`
+                : ''
+            }
+          </div>`;
+      })
       .join('');
   }
 
-  function exerciseCard(exercise, index, units) {
+  function exerciseCard(exercise, index, units, actual = {}) {
     const hold = isHold(exercise.reps);
     return `
       <article class="exercise" data-exercise-id="${escapeHTML(exercise.id)}">
@@ -83,7 +109,7 @@ export function createDayView(tabsRoot, panelRoot, store, onRest) {
 
         <fieldset class="sets">
           <legend class="sr-only">Checklist set: ${escapeHTML(exercise.name)}</legend>
-          ${setchecklist(units)}
+          ${setchecklist(units, actual)}
         </fieldset>
 
         <details class="posture">
@@ -127,13 +153,17 @@ export function createDayView(tabsRoot, panelRoot, store, onRest) {
           </div>
           <fieldset class="sets sets--recovery">
             <legend>Checklist pemulihan</legend>
-            ${setchecklist(units)}
+            ${setchecklist(units, {})}
           </fieldset>
         </div>`;
     } else {
       const session = store.getSession(dayId);
       const reminder = store.getReminderFor(dayId);
       const stateLabel = session.closed ? STATUS_LABEL[session.status] ?? 'Ditutup' : 'Sesi terbuka';
+      const actualSummary = summarizeActual(units, session.actual);
+      const actualText = actualSummary.logged
+        ? `${actualSummary.logged} set tercatat · terbaik ${actualSummary.best} rep`
+        : 'Belum ada rep aktual';
 
       panelRoot.innerHTML = `
         <div class="day-panel__inner" data-tone="${day.tone}">
@@ -172,6 +202,7 @@ export function createDayView(tabsRoot, panelRoot, store, onRest) {
                   exercise,
                   index,
                   units.filter((unit) => unit.exerciseId === exercise.id),
+                  session.actual,
                 ),
               )
               .join('')}
@@ -186,8 +217,9 @@ export function createDayView(tabsRoot, panelRoot, store, onRest) {
           <div class="session-cta">
             <div>
               <span class="eyebrow">Penutupan sesi</span>
-              <p><span data-cta-count>${stats.done} / ${stats.total} set</span> · ${
-                session.closed ? 'Catatan bisa diubah kapan saja.' : 'Boleh ditutup walau belum penuh.'
+              <p><span data-cta-count>${stats.done} / ${stats.total} set</span> · <span data-cta-actual>${actualText}</span></p>
+              <p class="session-cta__hint">${
+                session.closed ? 'Fase selesai · catatan bisa diubah kapan saja.' : 'Fase boleh selesai walau belum penuh.'
               }</p>
             </div>
             <div class="session-cta__actions">
@@ -207,8 +239,37 @@ export function createDayView(tabsRoot, panelRoot, store, onRest) {
 
   function syncProgress() {
     const stats = store.getDayStats(dayId);
+    const actual = store.getSession(dayId).actual;
     const ctaCount = qs('[data-cta-count]', panelRoot);
     if (ctaCount) ctaCount.textContent = `${stats.done} / ${stats.total} set`;
+    const ctaActual = qs('[data-cta-actual]', panelRoot);
+    if (ctaActual) {
+      ctaActual.textContent = stats.logged
+        ? `${stats.logged} set tercatat · terbaik ${stats.best} rep`
+        : 'Belum ada rep aktual';
+    }
+
+    qsa('[data-set-item]', panelRoot).forEach((item) => {
+      const unitId = item.dataset.setItem;
+      const checked = qs('input[data-unit]', item)?.checked ?? false;
+      const row = qs('[data-reps-row]', item);
+      if (row) row.hidden = !checked;
+
+      const badge = qs('[data-actual-badge]', item);
+      if (badge) {
+        badge.hidden = actual[unitId] == null;
+        badge.textContent = actual[unitId] == null ? '' : `${actual[unitId]} rep`;
+      }
+
+      qsa('[data-rep]', item).forEach((button) => {
+        const selected = Number(button.dataset.rep) === Number(actual[unitId]);
+        button.classList.toggle('is-selected', selected);
+        button.setAttribute('aria-pressed', String(selected));
+      });
+
+      const custom = qs('[data-rep-custom]', item);
+      if (custom && document.activeElement !== custom) custom.value = actual[unitId] ?? '';
+    });
 
     qsa('input[data-unit]', panelRoot).forEach((input) => {
       input.checked = store.isDone(dayId, input.dataset.unit);
@@ -265,6 +326,16 @@ export function createDayView(tabsRoot, panelRoot, store, onRest) {
 
   delegate(panelRoot, 'change', 'input[data-unit]', (_event, input) => {
     store.toggleUnit(dayId, input.dataset.unit);
+  });
+
+  delegate(panelRoot, 'click', '[data-rep]', (_event, button) => {
+    const item = button.closest('[data-set-item]');
+    if (item) store.setActualRep(dayId, item.dataset.setItem, button.dataset.rep);
+  });
+
+  delegate(panelRoot, 'change', '[data-rep-custom]', (_event, input) => {
+    const item = input.closest('[data-set-item]');
+    if (item) store.setActualRep(dayId, item.dataset.setItem, input.value);
   });
 
   delegate(panelRoot, 'click', '[data-rest]', (_event, button) => {

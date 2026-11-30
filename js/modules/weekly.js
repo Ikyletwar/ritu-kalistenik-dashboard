@@ -67,7 +67,10 @@ export function createWeeklyTable(root, store) {
       const session = store.getSession(day.id);
 
       badge.hidden = day.id !== store.getTodayDayId();
-      volume.textContent = day.type === 'rest' ? 'Recovery' : `${stats.total} set`;
+      volume.textContent =
+        day.type === 'rest'
+          ? 'Recovery'
+          : `${stats.total} set${stats.best ? ` · best ${stats.best}` : ''}`;
       bar.style.width = `${stats.percent}%`;
       value.textContent = `${stats.percent}%`;
       statusEl.hidden = !session.closed;

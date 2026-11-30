@@ -91,6 +91,30 @@ assert.equal(store.getTemplateSource('senin', NEXT_MONDAY), 'all');
 assert.equal(store.getEffectiveExercises('senin', ANCHOR)[0].name, 'Wide hari ini');
 assert.equal(store.getEffectiveExercises('senin', NEXT_MONDAY)[0].name, 'Wide baru');
 
+// Rep aktual: set selesai tetap jujur tercatat walau di bawah minimum target.
+store.setActualRep('rabu', 'rabu-reverse-crunch::set-1', 8);
+store.setActualRep('rabu', 'rabu-reverse-crunch::set-2', 9);
+store.setActualRep('rabu', 'rabu-reverse-crunch::set-3', 10);
+const repStats = store.getDayStats('rabu');
+assert.equal(repStats.logged, 3);
+assert.equal(repStats.below, 3);
+assert.equal(repStats.best, 10);
+const repClosed = store.finishSession('rabu', {
+  status: 'partial',
+  reasons: [],
+  effort: 2,
+  energy: 4,
+  note: '',
+});
+assert.equal(repClosed.actual['rabu-reverse-crunch::set-3'], 10);
+assert.match(repClosed.suggestion, /Fase ditutup.*Terbaik 10 rep/);
+assert.equal(store.getReminderFor('rabu')?.suggestion, repClosed.suggestion);
+
+// Check-in kosong bukan fatigue: null tidak boleh terbaca sebagai energi 0.
+const noCheckin = store.finishSession('kamis', { status: 'partial', reasons: [], note: '', effort: '', energy: '' });
+assert.equal(noCheckin.status, 'partial');
+assert.doesNotMatch(noCheckin.suggestion, /Fokus pulih/);
+
 // Round-trip cadangan: jumlah sesi tetap sama setelah ekspor/impor.
 const exported = store.serialize();
 const before = Object.keys(JSON.parse(exported).sessions).length;
@@ -100,4 +124,4 @@ assert.equal(imported.sessions, before);
 assert.throws(() => store.hydrate('{"app":"lain","version":2}'), /cadangan RITU/);
 
 console.log('✓ State v2 valid');
-console.log('  migrasi v1 · penutupan parsial · Senin depan 7 Des · editor · export/import');
+console.log('  migrasi v1 · penutupan parsial · rep aktual · check-in · editor · export/import');

@@ -60,6 +60,7 @@ Klik untuk melompat:
 | **Jam real-time** | Clock diperbarui tiap detik; tanggal berganti otomatis memindahkan hari aktif. | ✅ |
 | **7 tab harian** | Senin–Minggu, badge `HARI INI`, tab aktif otomatis ter-center di scroll horizontal. | ✅ |
 | **Checklist per set** | Setiap unit latihan punya checkbox; progres tersimpan di `localStorage`. | ✅ |
+| **Rep aktual per set** | Set selesai tetap jujur: catat 6/7/8 rep via chip cepat atau input bebas. Ringkasan, saran minggu depan, dan cadangan ikut data ini. | ✅ |
 | **Progress bar + reset** | Ringkasan harian langsung terisi; reset per hari tanpa menghapus hari lain. | ✅ |
 | **Rest timer bebas** | Preset 40/45/60 detik **atau** input bebas 1–3600 detik. | ✅ |
 | **Beep finish** | Web Audio dibuka setelah gesture user, lalu berbunyi saat hitungan habis. | ✅ |
@@ -186,6 +187,7 @@ graph TD
 | `js/app.js` | Bootstrap, clock loop, wiring modul, notifikasi pergantian tanggal. |
 | `js/state/store.js` | State v2: sesi per tanggal, template, catatan, migrasi v1, `syncToday()`, pub/sub. |
 | `js/lib/format.js` | `dateKey()`, helper minggu/anchor, `nextWeekDateForDay()`, `weekInfoFromDate()`. |
+| `js/lib/reps.js` | Parser target rep, opsi chip cepat, ringkasan rep aktual, saran adaptif. |
 | `js/lib/storage.js` | `readJSON()` / `writeJSON()` dengan fallback memory. |
 | `js/data/week.js` | Jadwal 7 hari, unit, durasi, tips, `getUnitsFromExercises()`. |
 | `js/modules/day.js` | Tab harian, checklist, CTA tutup/edit, reminder, auto-center tab aktif. |
@@ -459,7 +461,7 @@ Workflow `.github/workflows/validate.yml` menjalankan:
 
 | Pemeriksaan | Hasil |
 |---|---|
-| `npm test` | ✅ 7 hari · 5 aktif · 2 rest · 55 set · migrasi v1→v2 · finish · editor · export/import |
+| `npm test` | ✅ 7 hari · 5 aktif · 2 rest · 55 set · migrasi v1→v2 · finish · rep aktual · editor · export/import |
 | `node --check` | ✅ semua file |
 | Browser console | ✅ 0 error |
 | Lighthouse | ✅ 100 / 100 / 100 |
@@ -562,6 +564,7 @@ Tidak. GitHub Pages langsung menyerveikan root repo.
 - [x] Export progress ke JSON
 - [x] Import progress dari JSON + pratinjau + backup
 - [x] Test state v2 (migrasi, finish, editor, round-trip)
+- [x] Rep aktual per set + saran berbasis catatan rep
 - [ ] Mode latihan “hari ini saja” (focus mode)
 - [ ] Sound profile: beep / click / silent
 - [ ] PWA install prompt + offline cache
@@ -613,6 +616,8 @@ Tidak. GitHub Pages langsung menyerveikan root repo.
 | `1.2.0` | Editorial redesign: serif display, hairline, kartu tenang. |
 | `1.3.0` | Mobile-first hardening: 44px targets, topbar compact, auto-center tab, back-link timer. |
 | `1.4.0` | Repo GitHub, deskripsi, CI, GIF demo, GitHub Pages. |
+| `1.5.0` | Sesi adaptif, editor gerakan, progresi W1–W4, export/import lokal. |
+| `1.6.0` | Rep aktual per set, ringkasan jujur, saran minggu depan berbasis rep. |
 
 </details>
 

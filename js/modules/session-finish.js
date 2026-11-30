@@ -1,6 +1,7 @@
 import { getDay } from '../data/week.js';
 import { delegate, escapeHTML, qs, qsa } from '../lib/dom.js';
 import { nextWeekDateForDay, parseDateKey } from '../lib/format.js';
+import { actualSuggestion, summarizeActual } from '../lib/reps.js';
 import { notify } from '../lib/ui.js';
 
 const STATUS = {
@@ -17,7 +18,7 @@ const shortDate = (key) =>
 
 const statusOf = (stats) => (stats.percent === 100 ? 'full' : 'partial');
 
-function previewFor(session, form) {
+function previewFor(session, form, summary) {
   const next = shortDate(nextWeekDateForDay(session.dayId, session.date));
   const status = form.status;
   const effort = Number(form.effort || 0);
@@ -30,6 +31,8 @@ function previewFor(session, form) {
   if (form.reasons.some((reason) => /sphinx|tricep/i.test(reason))) {
     return `${next}: wall press 2×8 atau kneeling tricep ext 2×5, turun 3 detik. Sphinx masih dikunci.`;
   }
+  const repAdvice = actualSuggestion(summary, next);
+  if (repAdvice) return repAdvice;
   if (status === 'full' && effort > 0 && effort <= 2) {
     return `${next}: tambah 1 repetisi di wide & standard. Variasi lain ditahan.`;
   }
@@ -45,12 +48,21 @@ export function createSessionFinish(root, store) {
 
   function formState() {
     const checkedStatus = qs('input[name="finish-status"]:checked', root);
+    const actual = Object.fromEntries(
+      qsa('[data-actual-unit]', root)
+        .map((input) => [input.dataset.actualUnit, input.value.trim()])
+        .filter(([, value]) => value !== '' && Number.isFinite(Number(value)) && Number(value) > 0 && Number(value) <= 100)
+        .map(([unitId, value]) => [unitId, Math.round(Number(value))]),
+    );
+    const summary = summarizeActual(store.getUnitMeta(currentDate), actual);
     return {
       status: checkedStatus?.value ?? 'partial',
       reasons: qsa('input[name="finish-reason"]:checked', root).map((input) => input.value),
       effort: qs('[data-checkin="effort"].is-selected', root)?.dataset.value ?? '',
       energy: qs('[data-checkin="energy"].is-selected', root)?.dataset.value ?? '',
       note: qs('[data-finish-note]', root)?.value ?? '',
+      actual,
+      summary,
       stats: store.getDayStats(currentDate),
     };
   }
@@ -59,7 +71,8 @@ export function createSessionFinish(root, store) {
     const session = store.getSession(currentDate);
     const target = qs('[data-finish-preview]', root);
     if (!target) return;
-    target.textContent = previewFor(session, formState());
+    const form = formState();
+    target.textContent = previewFor(session, form, form.summary);
   }
 
   function syncCheckins() {
@@ -88,8 +101,19 @@ export function createSessionFinish(root, store) {
     const session = store.getSession(currentDate);
     const day = getDay(session.dayId);
     const stats = store.getDayStats(currentDate);
+    const units = store.getUnitMeta(currentDate);
+    const summary = summarizeActual(units, session.actual);
     const next = shortDate(nextWeekDateForDay(session.dayId, session.date));
     const initialStatus = session.closed ? session.status ?? statusOf(stats) : statusOf(stats);
+    const groups = summary.entries.reduce((list, entry) => {
+      let group = list.find((item) => item.id === entry.exerciseId);
+      if (!group) {
+        group = { id: entry.exerciseId, name: entry.exerciseName, entries: [] };
+        list.push(group);
+      }
+      group.entries.push(entry);
+      return list;
+    }, []);
     previousFocus = document.activeElement;
 
     root.innerHTML = `
@@ -101,7 +125,11 @@ export function createSessionFinish(root, store) {
               <p class="eyebrow">Penutupan sesi · ${escapeHTML(shortDate(session.date))}</p>
               <h2 id="finish-title">Tutup ${escapeHTML(day.label)}</h2>
               <p id="finish-subtitle" class="finish-sheet__sub">
-                ${stats.done} / ${stats.total} set tercentang. Belum penuh? Wajar — pilih yang paling jujur.
+                ${stats.done} / ${stats.total} set tercentang · ${
+                  summary.logged
+                    ? `${summary.logged} set tercatat, terbaik ${summary.best} rep. Belum penuh? Wajar.`
+                    : 'Belum ada rep aktual. Boleh ditutup apa adanya.'
+                }
               </p>
             </div>
             <button type="button" class="icon-button" data-close aria-label="Tutup panel">✕</button>
@@ -135,6 +163,50 @@ export function createSessionFinish(root, store) {
                 ).join('')}
               </div>
             </fieldset>
+
+            ${
+              groups.length
+                ? `<details class="finish-reps" ${summary.logged ? 'open' : ''}>
+                    <summary>
+                      <span>Detail rep per set</span>
+                      <span class="finish-reps__count">${summary.logged}/${summary.total} tercatat</span>
+                    </summary>
+                    <p class="finish-reps__hint">
+                      Isi berapa rep yang benar-benar kamu bisa. Di bawah minimum tetap dicatat — itu progres, bukan gagal.
+                    </p>
+                    <div class="finish-reps__list">
+                      ${groups
+                        .map(
+                          (group) => `
+                            <div class="finish-reps__group">
+                              <h4>${escapeHTML(group.name)}</h4>
+                              <div class="finish-reps__inputs">
+                                ${group.entries
+                                  .map(
+                                    (entry) => `
+                                      <label class="finish-reps__input">
+                                        <span>${escapeHTML(entry.label)}</span>
+                                        <input
+                                          type="number"
+                                          data-actual-unit="${escapeHTML(entry.unitId)}"
+                                          min="1"
+                                          max="100"
+                                          inputmode="numeric"
+                                          value="${entry.value ?? ''}"
+                                          placeholder="${entry.min}–${entry.max}"
+                                          aria-label="Rep aktual ${escapeHTML(group.name)} ${escapeHTML(entry.label)}"
+                                        />
+                                      </label>`,
+                                  )
+                                  .join('')}
+                              </div>
+                            </div>`,
+                        )
+                        .join('')}
+                    </div>
+                  </details>`
+                : ''
+            }
 
             <div class="finish-checkins">
               ${['effort', 'energy']
@@ -218,6 +290,9 @@ export function createSessionFinish(root, store) {
     notify('Maksimal dua alasan. Pilih yang paling berpengaruh.');
     syncPreview();
   });
+
+  delegate(root, 'input', '[data-actual-unit]', syncPreview);
+  delegate(root, 'change', '[data-actual-unit]', syncPreview);
 
   delegate(root, 'click', '[data-close], [data-cancel]', close);
 
