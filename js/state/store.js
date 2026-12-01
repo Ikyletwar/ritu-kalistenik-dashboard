@@ -16,6 +16,8 @@ const LEGACY_PROGRESS_KEY = 'ritu.progress.v1';
 const LEGACY_ACTIVE_KEY = 'ritu.active.v1';
 const STATE_VERSION = 2;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const LIGHT_MODE_DAYS = new Set(['selasa', 'rabu', 'jumat', 'sabtu']);
+const LIGHT_MODE_FLAG = 'lightMode2At';
 
 const isValidDateKey = (value) => DATE_RE.test(String(value ?? '')) && !Number.isNaN(parseDateKey(value).getTime());
 const isValidDay = (value) => DAYS.some((day) => day.id === value);
@@ -73,11 +75,41 @@ function makeSession(date, { migrated = false, exercises } = {}) {
 function normalizeState(raw) {
   const today = dateKey();
   const anchor = isValidDateKey(raw?.settings?.anchorDate) ? raw.settings.anchorDate : today;
+  const needsLightMode = !raw?.migration?.[LIGHT_MODE_FLAG];
+
+  const global = Object.fromEntries(
+    Object.entries(raw?.templates?.global ?? {})
+      .filter(([dayId]) => isValidDay(dayId))
+      .map(([dayId, list]) => [dayId, cleanExercises(list, dayId)]),
+  );
+  const byDate = Object.fromEntries(
+    Object.entries(raw?.templates?.byDate ?? {})
+      .filter(([date]) => isValidDateKey(date))
+      .map(([date, list]) => [date, cleanExercises(list, date)]),
+  );
+
+  // Migrasi sekali: hapus template lama Selasa–Sabtu supaya mode ringan benar-benar tampil.
+  if (needsLightMode) {
+    LIGHT_MODE_DAYS.forEach((dayId) => {
+      delete global[dayId];
+    });
+    Object.keys(byDate).forEach((date) => {
+      if (LIGHT_MODE_DAYS.has(dayIdFromDate(parseDateKey(date)))) delete byDate[date];
+    });
+  }
+
+  const templates = { global, byDate };
+  const exercisesFor = (date, dayId) =>
+    templates.byDate[date] ?? templates.global[dayId] ?? getDay(dayId).exercises ?? [];
+
   const sessions = {};
   Object.values(raw?.sessions ?? {}).forEach((session) => {
     if (!isValidDateKey(session?.date) || !isValidDay(session?.dayId)) return;
-    const base = makeSession(session.date, { migrated: Boolean(session.migrated) });
-    const units = { ...base.units, ...(session.units ?? {}) };
+    const base = makeSession(session.date, {
+      migrated: Boolean(session.migrated),
+      exercises: exercisesFor(session.date, session.dayId),
+    });
+    const units = Object.fromEntries(Object.keys(base.units).map((unitId) => [unitId, Boolean(session.units?.[unitId])]));
     const actual = Object.fromEntries(
       Object.entries(session.actual ?? {})
         .filter(([unitId, value]) => unitId in units && Number.isFinite(Number(value)) && Number(value) > 0 && Number(value) <= 100)
@@ -85,6 +117,10 @@ function normalizeState(raw) {
     );
     sessions[session.date] = { ...base, ...session, units, actual };
   });
+
+  const migration = { ...(raw?.migration ?? {}) };
+  if (needsLightMode) migration[LIGHT_MODE_FLAG] = new Date().toISOString();
+
   return {
     version: STATE_VERSION,
     app: 'ritu',
@@ -97,21 +133,10 @@ function normalizeState(raw) {
       restPreset: raw?.settings?.restPreset ?? 60,
     },
     sessions,
-    templates: {
-      global: Object.fromEntries(
-        Object.entries(raw?.templates?.global ?? {})
-          .filter(([dayId]) => isValidDay(dayId))
-          .map(([dayId, list]) => [dayId, cleanExercises(list, dayId)]),
-      ),
-      byDate: Object.fromEntries(
-        Object.entries(raw?.templates?.byDate ?? {})
-          .filter(([date]) => isValidDateKey(date))
-          .map(([date, list]) => [date, cleanExercises(list, date)]),
-      ),
-    },
+    templates,
     notes: Array.isArray(raw?.notes) ? raw.notes.slice(-300) : [],
     progression: { ...(raw?.progression ?? {}) },
-    migration: raw?.migration ?? null,
+    migration,
   };
 }
 
@@ -153,7 +178,11 @@ function migrateLegacy() {
 
 function loadState() {
   const saved = readJSON(STATE_KEY, null);
-  if (saved?.version === STATE_VERSION && saved?.app === 'ritu') return normalizeState(saved);
+  if (saved?.version === STATE_VERSION && saved?.app === 'ritu') {
+    const normalized = normalizeState(saved);
+    writeJSON(STATE_KEY, normalized);
+    return normalized;
+  }
   const migrated = migrateLegacy();
   writeJSON(STATE_KEY, migrated);
   return migrated;

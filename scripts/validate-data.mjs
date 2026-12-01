@@ -28,10 +28,15 @@ DAYS.forEach((day) => {
     assert.equal(day.exercises.length, 4, `${day.label}: 4 gerakan wajib`);
     assert.ok(day.duration >= 15 && day.duration <= 20, `${day.label}: durasi di luar 15–20 menit`);
 
+    assert.ok(
+      day.exercises.every((exercise) => exercise.sets === 2),
+      `${day.label}: semua gerakan memakai 2 set`,
+    );
+
     day.exercises.forEach((exercise) => {
       assert.ok(!seenIds.has(exercise.id), `ID gerakan duplikat: ${exercise.id}`);
       seenIds.add(exercise.id);
-      assert.ok(exercise.sets >= 2, `${exercise.id}: minimal 2 set`);
+      assert.ok(exercise.sets === 2, `${exercise.id}: wajib tepat 2 set`);
       assert.ok([40, 45, 60].includes(exercise.rest), `${exercise.id}: istirahat di luar preset`);
       assert.ok(exercise.posture.length > 40, `${exercise.id}: panduan postur terlalu singkat`);
       assert.ok(!forbidden.test(`${exercise.name} ${exercise.posture}`), `${exercise.id}: gerakan terlarang`);
@@ -59,15 +64,15 @@ const totalSets = DAYS.filter((day) => day.type === 'workout').reduce(
   0,
 );
 
-assert.equal(totalSets, 55, 'Total set harus 55 setelah penyesuaian Minggu 1');
+assert.equal(totalSets, 40, 'Total set harus 40 setelah mode ringan 2 set');
 assert.match(
   DAYS.find((day) => day.id === 'senin').exercises[3].name,
   /Wall Tricep Press/i,
   'Slot 04 Senin harus default wall press, bukan Sphinx',
 );
 assert.ok(
-  DAYS.find((day) => day.id === 'senin').exercises.every((exercise) => exercise.sets === 2),
-  'Senin Minggu 1 harus 8 set (4 gerakan × 2 set)',
+  DAYS.filter((day) => day.type === 'workout').every((day) => getUnits(day).length === 8),
+  'Setiap hari workout harus 8 set (4 gerakan × 2 set)',
 );
 
 console.log('✓ Data jadwal valid');

@@ -92,13 +92,12 @@ assert.equal(store.getEffectiveExercises('senin', ANCHOR)[0].name, 'Wide hari in
 assert.equal(store.getEffectiveExercises('senin', NEXT_MONDAY)[0].name, 'Wide baru');
 
 // Rep aktual: set selesai tetap jujur tercatat walau di bawah minimum target.
-store.setActualRep('rabu', 'rabu-reverse-crunch::set-1', 8);
-store.setActualRep('rabu', 'rabu-reverse-crunch::set-2', 9);
-store.setActualRep('rabu', 'rabu-reverse-crunch::set-3', 10);
+store.setActualRep('rabu', 'rabu-glute-bridge::set-1', 6);
+store.setActualRep('rabu', 'rabu-glute-bridge::set-2', 7);
 const repStats = store.getDayStats('rabu');
-assert.equal(repStats.logged, 3);
-assert.equal(repStats.below, 3);
-assert.equal(repStats.best, 10);
+assert.equal(repStats.logged, 2);
+assert.equal(repStats.below, 2);
+assert.equal(repStats.best, 7);
 const repClosed = store.finishSession('rabu', {
   status: 'partial',
   reasons: [],
@@ -106,8 +105,8 @@ const repClosed = store.finishSession('rabu', {
   energy: 4,
   note: '',
 });
-assert.equal(repClosed.actual['rabu-reverse-crunch::set-3'], 10);
-assert.match(repClosed.suggestion, /Fase ditutup.*Terbaik 10 rep/);
+assert.equal(repClosed.actual['rabu-glute-bridge::set-2'], 7);
+assert.match(repClosed.suggestion, /Fase ditutup.*Terbaik 7 rep/);
 assert.equal(store.getReminderFor('rabu')?.suggestion, repClosed.suggestion);
 
 // Check-in kosong bukan fatigue: null tidak boleh terbaca sebagai energi 0.
@@ -123,5 +122,26 @@ assert.equal(imported.ok, true);
 assert.equal(imported.sessions, before);
 assert.throws(() => store.hydrate('{"app":"lain","version":2}'), /cadangan RITU/);
 
+// Migrasi mode ringan: template lama Selasa–Sabtu dan unit basi dibersihkan sekali.
+const beforeLightMode = JSON.parse(store.serialize());
+beforeLightMode.migration = { done: true, from: { progressKey: 'ritu.progress.v1' } };
+beforeLightMode.templates.global.rabu = [
+  {
+    id: 'rabu-pike-push',
+    name: 'Gerakan lama Rabu',
+    target: 'Bahu',
+    sets: 3,
+    reps: '6–10 repetisi',
+    rest: 60,
+    posture: 'Postur lama yang sudah tidak dipakai lagi.',
+  },
+];
+beforeLightMode.sessions['2026-12-02'].units['rabu-pike-push::set-1'] = true;
+store.hydrate(beforeLightMode, { mode: 'replace' });
+assert.ok(store.getMigrationReport()?.lightMode2At, 'flag migrasi mode ringan tidak tercatat');
+assert.equal(store.getTemplateSource('rabu', '2026-12-02'), 'default');
+assert.equal(store.getEffectiveExercises('rabu', '2026-12-02')[0].id, 'rabu-dead-bug');
+assert.equal('rabu-pike-push::set-1' in store.getSession('2026-12-02').units, false);
+
 console.log('✓ State v2 valid');
-console.log('  migrasi v1 · penutupan parsial · rep aktual · check-in · editor · export/import');
+console.log('  migrasi v1 · mode ringan · penutupan parsial · rep aktual · check-in · editor · export/import');

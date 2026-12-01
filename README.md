@@ -1,7 +1,7 @@
 <a id="top"></a>
 
 <p align="center">
-  <img src="docs/assets/hero.gif" alt="Animasi wordmark RITU dengan tipografi editorial, scanline cyan, dan statistik 7 hari, 55 set, tanpa alat" width="960">
+  <img src="docs/assets/hero.gif" alt="Animasi wordmark RITU dengan tipografi editorial, scanline cyan, dan statistik 7 hari tanpa alat" width="960">
 </p>
 
 <h1 align="center">RITU — Dashboard Kalistenik 7 Hari</h1>
@@ -59,6 +59,7 @@ Klik untuk melompat:
 | **Auto-detect hari** | Hari aktif diambil dari tanggal perangkat via `dayIdFromDate()`, bukan hardcode. | ✅ |
 | **Jam real-time** | Clock diperbarui tiap detik; tanggal berganti otomatis memindahkan hari aktif. | ✅ |
 | **7 tab harian** | Senin–Minggu, badge `HARI INI`, tab aktif otomatis ter-center di scroll horizontal. | ✅ |
+| **Mode ringan 2 set** | Mulai Selasa: gerakan lebih simpel, 2 set per gerakan, tanpa lompatan/pige push-up. Aman saat DOMS dan sibuk laptop. | ✅ |
 | **Checklist per set** | Setiap unit latihan punya checkbox; progres tersimpan di `localStorage`. | ✅ |
 | **Rep aktual per set** | Set selesai tetap jujur: catat 6/7/8 rep via chip cepat atau input bebas. Ringkasan, saran minggu depan, dan cadangan ikut data ini. | ✅ |
 | **Progress bar + reset** | Ringkasan harian langsung terisi; reset per hari tanpa menghapus hari lain. | ✅ |
@@ -461,7 +462,7 @@ Workflow `.github/workflows/validate.yml` menjalankan:
 
 | Pemeriksaan | Hasil |
 |---|---|
-| `npm test` | ✅ 7 hari · 5 aktif · 2 rest · 55 set · migrasi v1→v2 · finish · rep aktual · editor · export/import |
+| `npm test` | ✅ 7 hari · 5 aktif · 2 rest · 40 set (2 set/gerakan) · migrasi v1→v2 · finish · rep aktual · editor · export/import |
 | `node --check` | ✅ semua file |
 | Browser console | ✅ 0 error |
 | Lighthouse | ✅ 100 / 100 / 100 |
@@ -618,6 +619,7 @@ Tidak. GitHub Pages langsung menyerveikan root repo.
 | `1.4.0` | Repo GitHub, deskripsi, CI, GIF demo, GitHub Pages. |
 | `1.5.0` | Sesi adaptif, editor gerakan, progresi W1–W4, export/import lokal. |
 | `1.6.0` | Rep aktual per set, ringkasan jujur, saran minggu depan berbasis rep. |
+| `1.7.0` | Mode ringan mulai Selasa: gerakan simpel, 2 set per gerakan, total 40 set. |
 
 </details>
 
